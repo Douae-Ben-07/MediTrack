@@ -2,7 +2,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
-class notificationService {
+class NotificationService {
   static final FlutterLocalNotificationsPlugin _notifications =
       FlutterLocalNotificationsPlugin();
 
@@ -44,11 +44,12 @@ class notificationService {
       tzScheduledTime,
       notificationDetails,
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
     );
   }
 
-  static Future<void> cancelRappel(int id_t) async {
-    await _notifications.cancel(id_t);
+  static Future<void> cancelRappel(int idT) async {
+    await _notifications.cancel(idT);
   }
 
   static Future<void> cancelAll() async {
