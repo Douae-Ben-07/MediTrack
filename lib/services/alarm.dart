@@ -1,7 +1,10 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz_data;
-import 'database_helper.dart';//importation de ficher de la base de donnee
+//import '../models.dart';
+//le fichier des table(classe traitement et medicaments)
+/*import 'database_helper.dart';*/
+//importation de ficher de la base de donnee
 
 class AlarmService{
   static final FlutterLocalNotificationsPlugin _plugin=FlutterLocalNotificationsPlugin();
