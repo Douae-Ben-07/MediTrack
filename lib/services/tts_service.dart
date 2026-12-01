@@ -11,6 +11,7 @@ class TtsService {
   //variables pour suivi l'etat de lecture(initialise ou en cours)
   bool isInitialized = false;
   bool isSpeaking = false;
+  String currentLanguage ="fr-FR";
 
   //Fonction pour preparer et configurer la voix
   Future<void> init() async {
@@ -18,33 +19,33 @@ class TtsService {
     if (isInitialized == true) {
       return;
     }
-  }
+  
 
-  // Reglages de base (Langue francaise, vitesse moyenne, volume max)
-  await flutterTts.setLanguage("fr-FR");
-  await flutterTts.setSpeechRate(0.5);
-  await flutterTts.setVolume(1.0);
-  await flutterTts.setPitch(1.0);
+    // Reglages de base (Langue francaise, vitesse moyenne, volume max)
+    await flutterTts.setLanguage("fr-FR");
+    await flutterTts.setSpeechRate(0.5);
+    await flutterTts.setVolume(1.0);
+    await flutterTts.setPitch(1.0);
 
-  //Gerer les evenements (debut, fin, annulation, erreur)
-  flutterTts.setStartHandler((){
-    isSpeaking = true;
-  });
+    //Gerer les evenements (debut, fin, annulation, erreur)
+    flutterTts.setStartHandler((){
+      isSpeaking = true;
+    });
 
-  flutterTts.setCompletionHandler((){
-    isSpeaking = false;
-  });
+    flutterTts.setCompletionHandler((){
+      isSpeaking = false;
+    });
 
-  flutterTts.setCancelHandler((){
-    isSpeaking = false;
-  });
+    flutterTts.setCancelHandler((){
+      isSpeaking = false;
+    });
 
-  flutterTts.setErrorHandler((message){
-    isSpeaking = false;
-    print("Erreur TTS: $message");
-  });
-   isInitialized = true;
-
+    flutterTts.setErrorHandler((message){
+      isSpeaking = false;
+      print("Erreur TTS: $message");
+    });
+    isInitialized = true;
+}
 
   //Fonction pour changer la langue (Français, Arabe, Anglais)
   //Les codes utilises sont: "fr-FR", "ar-SA", "en-US"
