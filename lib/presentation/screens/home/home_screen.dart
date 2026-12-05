@@ -1,9 +1,36 @@
 import 'package:flutter/material.dart';
 
+import '../medicaments/add_medicament_screen.dart';
+import '../medicaments/medicament_list_screen.dart';
+import '../../widgets/custom_button.dart';
+import '../history/history_screen.dart';
+import '../medicaments/planing_screen.dart';
+import '../medicaments/statistiques.dart';
+
 class HomeScreen extends StatefulWidget {
+  const HomeScreen({
+    super.key,
+    this.userName = 'Utilisateur',
+    this.onPlanning,
+    this.onQrCode,
+    this.onStatistiques,
+    this.onRapportPdf,
+    this.onHistorique,
+    this.onProfil,
+    this.onNotifications,
+    this.onSeniorChanged,
+  });
+
   final String userName;
 
-  const HomeScreen({super.key, this.userName = 'Utilisateur'});
+  final VoidCallback? onPlanning;
+  final VoidCallback? onQrCode;
+  final VoidCallback? onStatistiques;
+  final VoidCallback? onRapportPdf;
+  final VoidCallback? onHistorique;
+  final VoidCallback? onProfil;
+  final VoidCallback? onNotifications;
+  final ValueChanged<bool>? onSeniorChanged;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -14,468 +41,426 @@ class _HomeScreenState extends State<HomeScreen> {
   static const Color darkGreen = Color(0xFF12634F);
   static const Color background = Color(0xFFF1F8F5);
   static const Color textColor = Color(0xFF263C36);
+  static const Color grey = Color(0xFF8C8F8E);
 
   bool seniorMode = false;
-  int selectedIndex = 0;
+
+  // ---------- Navigation ----------
+
+  void _push(Widget page) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+  }
+
+  void _soon(String what) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('$what : bientôt disponible')));
+  }
+
+  void _run(VoidCallback? cb, String name) {
+    if (cb != null) {
+      cb();
+    } else {
+      _soon(name);
+    }
+  }
+
+  Future<void> _ouvrirAjouterMedicament() async {
+    final result = await Navigator.push<Map<String, String>>(
+      context,
+      MaterialPageRoute(builder: (_) => const AddMedicamentScreen()),
+    );
+
+    if (!mounted) return;
+
+    if (result != null) {
+      _ouvrirMesMedicaments();
+    }
+  }
+
+  void _ouvrirPlanning() {
+    _push(const PlanningScreen());
+  }
+
+  void _ouvrirMesMedicaments() {
+    _push(const MedicamentListScreen());
+  }
+
+  void _ouvrirHistorique() {
+    if (widget.onHistorique != null) {
+      widget.onHistorique!();
+      return;
+    }
+
+    _push(HistoriqueScreen(onBack: () => Navigator.of(context).pop()));
+  }
+
+  // Ouvrir directement la page Statistiques
+  void _ouvrirStatistiques() {
+    _push(const StatistiquesScreen());
+  }
+
+  // ---------- Build ----------
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: background,
+    return ValueListenableBuilder<bool>(
+      valueListenable: SeniorModeController.isSenior,
+      builder: (context, modeSenior, _) {
+        final media = MediaQuery.of(context);
 
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
+        return MediaQuery(
+          data: media.copyWith(
+            textScaler: modeSenior
+                ? TextScaler.linear(media.textScaler.scale(1.2))
+                : media.textScaler,
+          ),
+          child: Scaffold(
+            backgroundColor: background,
+            body: SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _header(),
 
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 1. HEADER
+                    const SizedBox(height: 8),
 
-              Row(
-                children: [
-                  Transform.translate(
-                    offset: const Offset(-15, 0),
-                    child: Image.asset(
-                      'assets/images/loginc.png',
-                      width: 80,
-                      height: 80,
-                    ),
-                  ),
-
-                  Transform.translate(
-                    offset: const Offset(-20, 0),
-                    child: const Text(
-                      'MediTrack',
-                      style: TextStyle(
-                        fontSize: 23,
+                    Text(
+                      'Bonjour ${widget.userName}',
+                      style: const TextStyle(
+                        fontSize: 19,
                         fontWeight: FontWeight.bold,
                         color: green,
                       ),
                     ),
-                  ),
 
-                  const Spacer(),
+                    const Text(
+                      "Prenez soin de votre santé aujourd'hui",
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: grey,
+                      ),
+                    ),
 
-                  Transform.translate(
-                    offset: const Offset(5, -8),
-                    child: Stack(
+                    const SizedBox(height: 18),
+
+                    _prochainePriseCard(),
+
+                    const SizedBox(height: 10),
+
+                    _ajouterButton(),
+
+                    const SizedBox(height: 16),
+
+                    const Row(
                       children: [
-                        IconButton(
-                          onPressed: () {},
-                          icon: const Icon(
-                            Icons.notifications_none,
+                        Icon(Icons.dashboard, color: green, size: 20),
+                        SizedBox(width: 6),
+                        Text(
+                          'Mes fonctionnalités',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
                             color: textColor,
-                            size: 30,
-                          ),
-                        ),
-
-                        Positioned(
-                          right: 7,
-                          top: 5,
-                          child: Container(
-                            width: 17,
-                            height: 17,
-                            decoration: const BoxDecoration(
-                              color: Colors.red,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Center(
-                              child: Text(
-                                '2',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 10,
-                                ),
-                              ),
-                            ),
                           ),
                         ),
                       ],
                     ),
-                  ),
-                ],
-              ),
 
-              const SizedBox(height: 8),
+                    const SizedBox(height: 10),
 
-              // 2. BIENVENUE
-              Text(
-                'Bonjour ${widget.userName}',
-                style: const TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.bold,
-                  color: green,
-                ),
-              ),
-
-              const SizedBox(height: 0),
-
-              const Text(
-                "Prenez soin de votre santé aujourd'hui",
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: Color.fromARGB(255, 162, 170, 168),
-                ),
-              ),
-
-              const SizedBox(height: 20),
-
-              // 3. PROCHAINE PRISE
-              Container(
-                padding: const EdgeInsets.all(17),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(13),
-                ),
-
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.medication_outlined,
-                      color: green,
-                      size: 27,
+                    // Ligne 1 : Médicaments et Planning
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _featureCard(
+                            Icons.medication_outlined,
+                            'Médicaments',
+                            'Voir vos traitements',
+                            onTap: _ouvrirMesMedicaments,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _featureCard(
+                            Icons.calendar_month,
+                            'Mon planning',
+                            'Horaire des prises',
+                            onTap: _ouvrirPlanning,
+                          ),
+                        ),
+                      ],
                     ),
 
-                    const SizedBox(width: 0),
+                    const SizedBox(height: 10),
 
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Prochaine prise',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: textColor,
-                            ),
+                    // Ligne 2 : QR Code et Statistiques
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _featureCard(
+                            Icons.qr_code_scanner,
+                            'QR Code',
+                            'Scanner un médicament',
+                            onTap: () => _run(widget.onQrCode, 'Scanner'),
                           ),
-
-                          Text(
-                            'Médicament',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: textColor,
-                            ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _featureCard(
+                            Icons.bar_chart,
+                            'Statistiques',
+                            'Suivi des prises',
+                            onTap: _ouvrirStatistiques,
                           ),
-
-                          SizedBox(height: 5),
-
-                          Text(
-                            "Aujourd'hui – 14:00",
-                            style: TextStyle(fontSize: 10, color: Colors.grey),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
 
-                    Transform.translate(
-                      offset: const Offset(0, -15),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 5,
+                    const SizedBox(height: 10),
+
+                    // Ligne 3 : Rapport PDF et Mode Senior
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _featureCard(
+                            Icons.picture_as_pdf,
+                            'Rapport PDF',
+                            'Générer un rapport',
+                            iconColor: Colors.red,
+                            onTap: () =>
+                                _run(widget.onRapportPdf, 'Rapport PDF'),
+                          ),
                         ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFDDF3EA),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: const Text(
-                          'À Prendre',
-                          style: TextStyle(color: green, fontSize: 9),
-                        ),
-                      ),
+                        const SizedBox(width: 10),
+                        Expanded(child: _seniorCard()),
+                      ],
                     ),
+
+                    const SizedBox(height: 18),
+
+                    _rapportSuivi(),
                   ],
                 ),
               ),
+            ),
 
-              const SizedBox(height: 10),
+            bottomNavigationBar: _bottomNav(),
+          ),
+        );
+      },
+    );
+  }
 
-              // 4. AJOUTER UN MEDICAMENT
-              SizedBox(
-                width: double.infinity,
-                height: 43,
-                child: ElevatedButton(
-                  onPressed: () {},
+  // ---------- Header ----------
 
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: darkGreen,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(11),
-                    ),
-                  ),
+  Widget _header() {
+    return Row(
+      children: [
+        Image.asset(
+          'assets/images/loginc.png',
+          width: 56,
+          height: 56,
+          errorBuilder: (_, __, ___) => Container(
+            width: 40,
+            height: 40,
+            decoration: const BoxDecoration(
+              color: green,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.medication, color: Colors.white, size: 22),
+          ),
+        ),
 
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Transform.translate(
-                        offset: const Offset(-75, 0),
-                        child: const Icon(
-                          Icons.arrow_forward_ios,
-                          size: 17,
-                          color: Colors.white,
-                        ),
-                      ),
+        const SizedBox(width: 8),
 
-                      const SizedBox(width: 7),
+        const Text(
+          'MediTrack',
+          style: TextStyle(
+            fontSize: 23,
+            fontWeight: FontWeight.bold,
+            color: green,
+          ),
+        ),
 
-                      const Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            'Ajouter un médicament',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+        const Spacer(),
 
-                          Text(
-                            'Ajouter un nouveau traitement',
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            IconButton(
+              tooltip: 'Notifications',
+              onPressed: () => _run(widget.onNotifications, 'Notifications'),
+              icon: const Icon(
+                Icons.notifications_none,
+                color: textColor,
+                size: 30,
+              ),
+            ),
 
-                      const SizedBox(width: 7),
-
-                      const Icon(Icons.add_circle_outline, size: 22),
-                    ],
+            Positioned(
+              right: 6,
+              top: 6,
+              child: Container(
+                width: 17,
+                height: 17,
+                decoration: const BoxDecoration(
+                  color: Colors.red,
+                  shape: BoxShape.circle,
+                ),
+                child: const Center(
+                  child: Text(
+                    '2',
+                    style: TextStyle(color: Colors.white, fontSize: 10),
                   ),
                 ),
               ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 
-              const SizedBox(height: 15),
+  // ---------- Prochaine prise ----------
 
-              // 5. MES FONCTIONNALITES
-              const Row(
-                children: [
-                  Icon(Icons.dashboard, color: green, size: 20),
+  Widget _prochainePriseCard() {
+    return AnimatedBuilder(
+      animation: MedicamentStore.instance,
+      builder: (context, _) {
+        final items = MedicamentStore.instance.items;
 
-                  SizedBox(width: 6),
+        final MedicamentItem? first = items.isEmpty ? null : items.first;
 
-                  Text(
-                    'Mes fonctionnalités',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: textColor,
-                    ),
-                  ),
-                ],
+        final String nom = first == null
+            ? 'Aucun médicament'
+            : (first.dosage.isEmpty
+                  ? first.nom
+                  : '${first.nom} ${first.dosage}');
+
+        final String detail = first == null
+            ? 'Ajoutez votre premier traitement'
+            : (first.prochainePrise == null
+                  ? 'Aucune prise programmée'
+                  : "Aujourd'hui – ${first.prochainePrise}");
+
+        final bool aPrendre = first?.prochainePrise != null;
+
+        return Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: Icon(Icons.medication_outlined, color: green, size: 27),
               ),
 
-              const SizedBox(height: 10),
+              const SizedBox(width: 8),
 
-              // PREMIERE LIGNE
-              Row(
-                children: [
-                  Expanded(
-                    child: _featureCard(
-                      Icons.medication_outlined,
-                      'Médicaments',
-                      'Voir vos traitements',
-                    ),
-                  ),
-
-                  const SizedBox(width: 10),
-
-                  Expanded(
-                    child: _featureCard(
-                      Icons.calendar_month,
-                      'Mon planning',
-                      'Horaire des prises',
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 10),
-
-              // DEUXIEME LIGNE
-              Row(
-                children: [
-                  Expanded(
-                    child: _featureCard(
-                      Icons.qr_code_scanner,
-                      'QR Code',
-                      'Scanner un médicament',
-                    ),
-                  ),
-
-                  const SizedBox(width: 10),
-
-                  Expanded(
-                    child: _featureCard(
-                      Icons.bar_chart,
-                      'Statistiques',
-                      'Suivi des prises',
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 10),
-
-              // TROISIEME LIGNE
-              Row(
-                children: [
-                  Expanded(
-                    child: _featureCard(
-                      Icons.picture_as_pdf,
-                      'Rapport PDF',
-                      'Générer un rapport',
-                      iconColor: Colors.red,
-                    ),
-                  ),
-
-                  const SizedBox(width: 10),
-
-                  Expanded(child: _seniorCard()),
-                ],
-              ),
-
-              const SizedBox(height: 20),
-
-              // 6. RAPPORT DE SUIVI
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(13),
-                ),
-
+              Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'Rapport de suivi',
+                      'Prochaine prise',
                       style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: textColor,
+                      ),
+                    ),
+
+                    Text(
+                      nom,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                         color: textColor,
                       ),
                     ),
 
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 5),
 
-                    Row(
-                      children: [
-                        Container(
-                          width: 55,
-                          height: 55,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: const Color(0xFFE5F5EF),
-                            border: Border.all(
-                              color: const Color(0xFFBCE6D5),
-                              width: 2,
-                            ),
-                          ),
-
-                          child: const Icon(
-                            Icons.favorite_border,
-                            color: green,
-                            size: 30,
-                          ),
-                        ),
-
-                        const SizedBox(width: 12),
-
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                '85 %',
-                                style: TextStyle(
-                                  color: green,
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-
-                              const Text(
-                                'Taux de prise effective',
-                                style: TextStyle(
-                                  fontSize: 9,
-                                  color: Color.fromARGB(255, 21, 31, 28),
-                                ),
-                              ),
-
-                              const SizedBox(height: 7),
-
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
-
-                                child: const LinearProgressIndicator(
-                                  value: 0.85,
-                                  minHeight: 5,
-                                  backgroundColor: Color(0xFFEAF0ED),
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    green,
-                                  ),
-                                ),
-                              ),
-
-                              const SizedBox(height: 4),
-
-                              const Text(
-                                '85 / 100 prises',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: textColor,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                    Text(
+                      detail,
+                      style: const TextStyle(fontSize: 11, color: Colors.grey),
                     ),
                   ],
                 ),
               ),
 
-              const SizedBox(height: 15),
+              if (aPrendre)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFDDF3EA),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Text(
+                    'À Prendre',
+                    style: TextStyle(color: green, fontSize: 10),
+                  ),
+                ),
             ],
           ),
-        ),
-      ),
+        );
+      },
+    );
+  }
 
-      // 7. BOTTOM NAVIGATION - DESIGN MODIFIE
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Container(
-          margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-          padding: const EdgeInsets.symmetric(vertical: 4),
+  // ---------- Ajouter médicament ----------
 
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-          ),
-
+  Widget _ajouterButton() {
+    return Material(
+      color: darkGreen,
+      borderRadius: BorderRadius.circular(11),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(11),
+        onTap: _ouvrirAjouterMedicament,
+        child: const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              _buildNavItem(Icons.home_outlined, 'Accueil', 0),
+              Icon(Icons.arrow_forward_ios, size: 16, color: Colors.white),
 
-              _buildNavItem(Icons.medication_outlined, 'Médicament', 1),
+              Expanded(
+                child: Column(
+                  children: [
+                    Text(
+                      'Ajouter un médicament',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
 
-              _buildNavItem(Icons.calendar_month_outlined, 'Historique', 2),
+                    Text(
+                      'Ajouter un nouveau traitement',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
 
-              _buildNavItem(Icons.person_outline, 'Profil', 3),
+              Icon(Icons.add_circle_outline, size: 24, color: Colors.white),
             ],
           ),
         ),
@@ -483,35 +468,175 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // FUNCTION : BOTTOM NAVIGATION ITEM
+  // ---------- Rapport de suivi ----------
 
-  Widget _buildNavItem(IconData icon, String label, int index) {
-    bool isSelected = selectedIndex == index;
+  Widget _rapportSuivi() {
+    return ListenableBuilder(
+      listenable: PriseStore.instance,
+      builder: (context, _) {
+        final store = PriseStore.instance;
 
+        final int taux = store.tauxObservance.clamp(0, 100);
+
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              const Text(
+                'Rapport de suivi',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: textColor,
+                ),
+              ),
+
+              const SizedBox(height: 8),
+
+              Row(
+                children: [
+                  Container(
+                    width: 58,
+                    height: 58,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: const Color(0xFFE5F5EF),
+                      border: Border.all(
+                        color: const Color(0xFFBCE6D5),
+                        width: 2,
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.favorite_border,
+                      color: green,
+                      size: 30,
+                    ),
+                  ),
+
+                  const SizedBox(width: 12),
+
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '$taux %',
+                          style: const TextStyle(
+                            color: green,
+                            fontSize: 19,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+
+                        const Text(
+                          'Taux de prise effective',
+                          style: TextStyle(fontSize: 10, color: textColor),
+                        ),
+
+                        const SizedBox(height: 7),
+
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: LinearProgressIndicator(
+                            value: taux / 100,
+                            minHeight: 6,
+                            backgroundColor: const Color(0xFFEAF0ED),
+                            valueColor: const AlwaysStoppedAnimation<Color>(
+                              green,
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 4),
+
+                        Text(
+                          '${store.nbReussies} / ${store.nbTotal} prises',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: textColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // ---------- Barre de navigation ----------
+
+  Widget _bottomNav() {
+    final double bas = (MediaQuery.of(context).viewPadding.bottom - 10)
+        .clamp(0.0, 100.0)
+        .toDouble();
+
+    return Container(
+      margin: EdgeInsets.fromLTRB(8, 0, 8, bas),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          _navItem(Icons.home_outlined, 'Accueil', selected: true),
+          _navItem(
+            Icons.medication_outlined,
+            'Médicament',
+            onTap: _ouvrirMesMedicaments,
+          ),
+          _navItem(
+            Icons.calendar_month_outlined,
+            'Historique',
+            onTap: _ouvrirHistorique,
+          ),
+          _navItem(
+            Icons.person_outline,
+            'Profil',
+            onTap: () => _run(widget.onProfil, 'Profil'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _navItem(
+    IconData icon,
+    String label, {
+    bool selected = false,
+    VoidCallback? onTap,
+  }) {
     return Expanded(
       child: InkWell(
-        onTap: () {
-          setState(() {
-            selectedIndex = index;
-          });
-        },
-
+        onTap: onTap,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: green, size: 17),
+            Icon(icon, color: green, size: 22),
 
             Text(
               label,
-              style: const TextStyle(fontSize: 7, color: Colors.black),
+              style: const TextStyle(fontSize: 10, color: Colors.black),
             ),
 
             const SizedBox(height: 2),
 
             Container(
               height: 2,
-              width: 25,
-              color: isSelected ? green : Colors.transparent,
+              width: 26,
+              color: selected ? green : Colors.transparent,
             ),
           ],
         ),
@@ -519,126 +644,109 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // FUNCTION : CARTE FONCTIONNALITE
+  // ---------- Cartes fonctionnalités ----------
 
   Widget _featureCard(
     IconData icon,
     String title,
     String subtitle, {
     Color iconColor = green,
+    VoidCallback? onTap,
   }) {
-    return Container(
-      height: 72,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-
-      decoration: BoxDecoration(
-        color: Colors.white,
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(12),
-      ),
+        child: Container(
+          height: 76,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          child: Row(
+            children: [
+              Icon(icon, color: iconColor, size: 22),
 
-      child: Row(
-        children: [
-          Icon(icon, color: iconColor, size: 19),
+              const SizedBox(width: 6),
 
-          const SizedBox(width: 6),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: textColor,
+                      ),
+                    ),
 
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(height: 4),
 
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-
-                  style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: textColor,
-                  ),
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF1E5A8A),
+                      ),
+                    ),
+                  ],
                 ),
+              ),
 
-                const SizedBox(height: 4),
-
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-
-                  style: const TextStyle(fontSize: 8, color: textColor),
-                ),
-              ],
-            ),
+              const Icon(Icons.chevron_right, color: darkGreen, size: 20),
+            ],
           ),
-
-          const Icon(Icons.chevron_right, color: darkGreen, size: 17),
-        ],
+        ),
       ),
     );
   }
 
-  // FUNCTION : MODE SENIOR
+  // ---------- Mode Senior ----------
 
   Widget _seniorCard() {
     return Container(
-      height: 72,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: green.withOpacity(0.2)),
       ),
-
       child: Row(
         children: [
-          const Icon(Icons.accessibility_new, color: green, size: 19),
+          const Icon(Icons.accessibility_new, color: green, size: 24),
 
-          const SizedBox(width: 5),
+          const SizedBox(width: 8),
 
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-
-              children: const [
-                Text(
-                  'Mode Senior',
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: textColor,
-                  ),
-                ),
-
-                SizedBox(height: 4),
-
-                Text(
-                  'Interface simplifiée',
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.bold,
-                    color: Color.fromARGB(255, 140, 143, 142),
-                  ),
-                ),
-              ],
+          const Expanded(
+            child: Text(
+              'Mode Senior',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: textColor,
+              ),
             ),
           ),
 
           Transform.scale(
-            scale: 0.7,
-
+            scale: 0.75,
             child: Switch(
               value: seniorMode,
               activeColor: green,
-
               onChanged: (value) {
                 setState(() {
                   seniorMode = value;
                 });
+
+                SeniorModeController.setSeniorMode(value);
+                widget.onSeniorChanged?.call(value);
               },
             ),
           ),

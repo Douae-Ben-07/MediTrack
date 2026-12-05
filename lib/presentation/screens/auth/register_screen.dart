@@ -1,4 +1,72 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+// ===============================
+// COMPTES UTILISATEURS (temporaire, en mémoire)
+// À remplacer plus tard par AuthProvider + SQLite (Membre 1).
+// ===============================
+
+class AppUser {
+  const AppUser({
+    required this.nom,
+    required this.email,
+    required this.password,
+  });
+
+  final String nom;
+  final String email;
+  final String password;
+
+  /// Premier mot du nom complet (ex. "Douae Benyachou" -> "Douae").
+  String get prenom {
+    final parts = nom.trim().split(RegExp(r'\s+'));
+    return parts.isEmpty || parts.first.isEmpty ? nom : parts.first;
+  }
+}
+
+class AuthStore {
+  AuthStore._();
+  static final AuthStore instance = AuthStore._();
+
+  final List<AppUser> _users = [];
+
+  /// Utilisateur actuellement connecté (null si personne).
+  AppUser? currentUser;
+
+  /// Crée un compte. Retourne false si l'email existe déjà.
+  bool register({
+    required String nom,
+    required String email,
+    required String password,
+  }) {
+    final mail = email.trim().toLowerCase();
+    final exists = _users.any((u) => u.email.toLowerCase() == mail);
+    if (exists) return false;
+
+    _users.add(AppUser(nom: nom.trim(), email: mail, password: password));
+    return true;
+  }
+
+  /// Connexion avec l'email OU le nom complet + mot de passe.
+  AppUser? login(String identifiant, String password) {
+    final id = identifiant.trim().toLowerCase();
+
+    for (final u in _users) {
+      final match = u.email.toLowerCase() == id || u.nom.toLowerCase() == id;
+      if (match && u.password == password) {
+        currentUser = u;
+        return u;
+      }
+    }
+    return null;
+  }
+
+  void logout() => currentUser = null;
+}
+
+// ===============================
+// ECRAN : CREER UN COMPTE
+// ===============================
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -84,34 +152,66 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
+  void _snack(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
   void createAccount() {
-    if (nameController.text.isEmpty ||
-        emailController.text.isEmpty ||
-        passwordController.text.isEmpty ||
-        confirmController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Veuillez remplir tous les champs')),
-      );
+    final name = nameController.text.trim();
+    final email = emailController.text.trim();
+    final pass = passwordController.text;
+    final confirm = confirmController.text;
+
+    if (name.isEmpty || email.isEmpty || pass.isEmpty || confirm.isEmpty) {
+      _snack('Veuillez remplir tous les champs');
       return;
     }
 
-    if (passwordController.text != confirmController.text) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Les mots de passe ne correspondent pas')),
-      );
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      _snack('Adresse e-mail invalide');
       return;
     }
 
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Compte créé avec succès !')));
+    if (pass.length < 6) {
+      _snack('Le mot de passe doit contenir au moins 6 caractères');
+      return;
+    }
+
+    if (pass != confirm) {
+      _snack('Les mots de passe ne correspondent pas');
+      return;
+    }
+
+    final ok = AuthStore.instance.register(
+      nom: name,
+      email: email,
+      password: pass,
+    );
+
+    if (!ok) {
+      _snack('Un compte existe déjà avec cet e-mail');
+      return;
+    }
+
+    _snack('Compte créé avec succès !');
+
+    // Retour à l'écran de connexion en renvoyant l'e-mail (pré-rempli).
+    Navigator.pop(context, email);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      body: SafeArea(
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: const SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.dark,
+          systemNavigationBarIconBrightness: Brightness.dark,
+        ),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -119,147 +219,145 @@ class _RegisterScreenState extends State<RegisterScreen> {
               bottom: 0,
               right: 0,
               left: 0,
-              height: 195,
+              height: 195 + MediaQuery.of(context).padding.bottom,
               child: Image.asset(
                 'assets/images/download 3.png',
-
                 fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
               ),
             ),
 
             // Main content
-            SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 10),
+            SafeArea(
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 10),
 
-                    // Back button and title
-                    GestureDetector(
-                      onTap: () => Navigator.pop(context),
-                      child: const Row(
-                        children: [
-                          Icon(
-                            Icons.arrow_back_ios_new,
-                            size: 17,
-                            color: Color.fromARGB(255, 0, 125, 89),
+                      // Back button and title
+                      GestureDetector(
+                        onTap: () => Navigator.pop(context),
+                        child: const Row(
+                          children: [
+                            Icon(
+                              Icons.arrow_back_ios_new,
+                              size: 17,
+                              color: Color.fromARGB(255, 0, 125, 89),
+                            ),
+                            SizedBox(width: 12),
+                            Text(
+                              'Créer un compte',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.bold,
+                                color: Color.fromARGB(255, 2, 97, 75),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: 25),
+
+                      // Logo
+                      Center(
+                        child: Image.asset(
+                          'assets/images/login.png',
+                          width: 80,
+                          height: 80,
+                          errorBuilder: (_, __, ___) => const Icon(
+                            Icons.medication,
+                            size: 60,
+                            color: green,
                           ),
-                          SizedBox(width: 12),
-                          Text(
+                        ),
+                      ),
+
+                      const SizedBox(height: 30),
+
+                      buildField(
+                        hint: 'Nom complet',
+                        icon: Icons.person,
+                        controller: nameController,
+                      ),
+                      buildField(
+                        hint: 'Email',
+                        icon: Icons.email,
+                        controller: emailController,
+                        keyboardType: TextInputType.emailAddress,
+                      ),
+                      buildField(
+                        hint: 'Mot de passe',
+                        icon: Icons.lock,
+                        controller: passwordController,
+                        password: true,
+                      ),
+                      buildField(
+                        hint: 'Confirmer le mot de passe',
+                        icon: Icons.lock,
+                        controller: confirmController,
+                        confirmPassword: true,
+                      ),
+
+                      const SizedBox(height: 20),
+
+                      // Create account button
+                      SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: ElevatedButton(
+                          onPressed: createAccount,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: green,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(30),
+                            ),
+                          ),
+                          child: const Text(
                             'Créer un compte',
                             style: TextStyle(
-                              fontSize: 17,
+                              fontSize: 15,
                               fontWeight: FontWeight.bold,
-                              color: Color.fromARGB(255, 2, 97, 75),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 25),
-
-                    // Logo
-                    Center(
-                      child: Image.asset(
-                        'assets/images/login.png',
-                        width: 80,
-                        height: 80,
-                      ),
-                    ),
-
-                    const SizedBox(height: 30),
-
-                    // Full name
-                    buildField(
-                      hint: 'Nom complet',
-                      icon: Icons.person,
-                      controller: nameController,
-                    ),
-
-                    // Email
-                    buildField(
-                      hint: 'Email',
-                      icon: Icons.email,
-                      controller: emailController,
-                      keyboardType: TextInputType.emailAddress,
-                    ),
-
-                    // Password
-                    buildField(
-                      hint: 'Mot de passe',
-                      icon: Icons.lock,
-                      controller: passwordController,
-                      password: true,
-                    ),
-
-                    // Confirm password
-                    buildField(
-                      hint: 'Confirmer le mot de passe',
-                      icon: Icons.lock,
-                      controller: confirmController,
-                      confirmPassword: true,
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    // Create account button
-                    SizedBox(
-                      width: double.infinity,
-                      height: 48,
-                      child: ElevatedButton(
-                        onPressed: createAccount,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: green,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(30),
-                          ),
-                        ),
-                        child: const Text(
-                          'Créer un compte',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
                           ),
                         ),
                       ),
-                    ),
 
-                    const SizedBox(height: 15),
+                      const SizedBox(height: 15),
 
-                    // Login link
-                    Center(
-                      child: GestureDetector(
-                        onTap: () {
-                          Navigator.pop(context);
-                        },
-                        child: RichText(
-                          text: const TextSpan(
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Color.fromARGB(255, 12, 17, 16),
-                            ),
-                            children: [
-                              TextSpan(text: 'Déjà un compte ? '),
-                              TextSpan(
-                                text: 'Se connecter',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: Color.fromARGB(255, 9, 112, 85),
-                                ),
+                      // Login link
+                      Center(
+                        child: GestureDetector(
+                          onTap: () => Navigator.pop(context),
+                          child: RichText(
+                            text: const TextSpan(
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Color.fromARGB(255, 12, 17, 16),
                               ),
-                            ],
+                              children: [
+                                TextSpan(text: 'Déjà un compte ? '),
+                                TextSpan(
+                                  text: 'Se connecter',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: Color.fromARGB(255, 9, 112, 85),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
 
-                    const SizedBox(height: 190),
-                  ],
+                      const SizedBox(height: 190),
+                    ],
+                  ),
                 ),
               ),
             ),
