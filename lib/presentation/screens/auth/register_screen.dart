@@ -1,11 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-// ===============================
-// COMPTES UTILISATEURS (temporaire, en mémoire)
-// À remplacer plus tard par AuthProvider + SQLite (Membre 1).
-// ===============================
-
 class AppUser {
   const AppUser({
     required this.nom,
@@ -17,7 +12,6 @@ class AppUser {
   final String email;
   final String password;
 
-  /// Premier mot du nom complet (ex. "Douae Benyachou" -> "Douae").
   String get prenom {
     final parts = nom.trim().split(RegExp(r'\s+'));
     return parts.isEmpty || parts.first.isEmpty ? nom : parts.first;
@@ -30,10 +24,8 @@ class AuthStore {
 
   final List<AppUser> _users = [];
 
-  /// Utilisateur actuellement connecté (null si personne).
   AppUser? currentUser;
 
-  /// Crée un compte. Retourne false si l'email existe déjà.
   bool register({
     required String nom,
     required String email,
@@ -47,7 +39,6 @@ class AuthStore {
     return true;
   }
 
-  /// Connexion avec l'email OU le nom complet + mot de passe.
   AppUser? login(String identifiant, String password) {
     final id = identifiant.trim().toLowerCase();
 
@@ -63,10 +54,6 @@ class AuthStore {
 
   void logout() => currentUser = null;
 }
-
-// ===============================
-// ECRAN : CREER UN COMPTE
-// ===============================
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -197,7 +184,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     _snack('Compte créé avec succès !');
 
-    // Retour à l'écran de connexion en renvoyant l'e-mail (pré-rempli).
     Navigator.pop(context, email);
   }
 
@@ -221,13 +207,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
               left: 0,
               height: 195 + MediaQuery.of(context).padding.bottom,
               child: Image.asset(
-                'assets/images/download 3.png',
+                'assets/images/backgraoundcolor_b.png',
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => const SizedBox.shrink(),
               ),
             ),
 
-            // Main content
             SafeArea(
               child: SingleChildScrollView(
                 child: Padding(
@@ -262,7 +247,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                       const SizedBox(height: 25),
 
-                      // Logo
                       Center(
                         child: Image.asset(
                           'assets/images/login.png',
@@ -368,7 +352,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 }
 
-// Wave design
 class WavePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {

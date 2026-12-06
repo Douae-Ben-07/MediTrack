@@ -261,7 +261,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Row(
       children: [
         Image.asset(
-          'assets/images/loginc.png',
+          'assets/images/login.png',
           width: 56,
           height: 56,
           errorBuilder: (_, __, ___) => Container(
