@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 import '../history/history_screen.dart' show Prise, PriseStatus, PriseStore;
 
@@ -9,7 +10,7 @@ const _kGreenDark = Color(0xFF1F7A52);
 const _kTitle = Color(0xFF0F5A3C);
 const _kChip = Color(0xFFE6ECE9);
 
-// Les nuances des barres (comme dans la maquette)
+// Les nuances des barres
 const _kBarColors = [
   Color(0xFF63C5A5),
   Color(0xFFA6EDD3),
@@ -26,6 +27,7 @@ class _Bucket {
   final String label;
   int total = 0;
   int done = 0;
+
   _Bucket(this.label);
 
   double get taux => total == 0 ? 0 : done / total;
@@ -33,8 +35,6 @@ class _Bucket {
 
 // ───────────────────────── Écran Statistiques ─────────────────────────
 class StatistiquesScreen extends StatefulWidget {
-  /// Optionnel : si null, l'écran lit directement PriseStore
-  /// (et se met à jour automatiquement).
   final List<Prise>? prises;
   final VoidCallback? onBack;
 
@@ -45,20 +45,29 @@ class StatistiquesScreen extends StatefulWidget {
 }
 
 class _StatistiquesScreenState extends State<StatistiquesScreen> {
-  static const _jours = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+  static const _jours = [
+    'stat_mon',
+    'stat_tue',
+    'stat_wed',
+    'stat_thu',
+    'stat_fri',
+    'stat_sat',
+    'stat_sun',
+  ];
+
   static const _mois = [
-    'Jan',
-    'Fév',
-    'Mar',
-    'Avr',
-    'Mai',
-    'Juin',
-    'Juil',
-    'Aoû',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Déc',
+    'stat_jan',
+    'stat_feb',
+    'stat_mar',
+    'stat_apr',
+    'stat_may',
+    'stat_jun',
+    'stat_jul',
+    'stat_aug',
+    'stat_sep',
+    'stat_oct',
+    'stat_nov',
+    'stat_dec',
   ];
 
   _Periode _periode = _Periode.sept;
@@ -69,15 +78,16 @@ class _StatistiquesScreenState extends State<StatistiquesScreen> {
   List<_Bucket> _buckets() {
     final prises = widget.prises ?? PriseStore.instance.prises;
     final today = _day(DateTime.now());
-    late final List<_Bucket> buckets;
 
-    // Retourne l'index du bucket d'une prise (ou -1)
+    late final List<_Bucket> buckets;
     late final int Function(DateTime) indexOf;
 
     switch (_periode) {
       case _Periode.sept:
         final lundi = today.subtract(Duration(days: today.weekday - 1));
-        buckets = List.generate(7, (i) => _Bucket(_jours[i]));
+
+        buckets = List.generate(7, (i) => _Bucket(_jours[i].tr()));
+
         indexOf = (d) {
           final diff = _day(d).difference(lundi).inDays;
           return (diff >= 0 && diff < 7) ? diff : -1;
@@ -86,7 +96,13 @@ class _StatistiquesScreenState extends State<StatistiquesScreen> {
 
       case _Periode.trente:
         final debut = today.subtract(const Duration(days: 29));
-        buckets = List.generate(5, (i) => _Bucket('S${i + 1}'));
+
+        buckets = List.generate(
+          5,
+          (i) =>
+              _Bucket('stat_week_short'.tr(namedArgs: {'number': '${i + 1}'})),
+        );
+
         indexOf = (d) {
           final diff = _day(d).difference(debut).inDays;
           return (diff >= 0 && diff < 30) ? diff ~/ 6 : -1;
@@ -98,10 +114,14 @@ class _StatistiquesScreenState extends State<StatistiquesScreen> {
           3,
           (i) => DateTime(today.year, today.month - (2 - i), 1),
         );
-        buckets = mois.map((m) => _Bucket(_mois[m.month - 1])).toList();
+
+        buckets = mois.map((m) => _Bucket(_mois[m.month - 1].tr())).toList();
+
         indexOf = (d) {
           for (int i = 0; i < 3; i++) {
-            if (d.year == mois[i].year && d.month == mois[i].month) return i;
+            if (d.year == mois[i].year && d.month == mois[i].month) {
+              return i;
+            }
           }
           return -1;
         };
@@ -111,9 +131,14 @@ class _StatistiquesScreenState extends State<StatistiquesScreen> {
     for (final p in prises) {
       final i = indexOf(p.date);
       if (i < 0) continue;
+
       buckets[i].total++;
-      if (p.statut == PriseStatus.reussie) buckets[i].done++;
+
+      if (p.statut == PriseStatus.reussie) {
+        buckets[i].done++;
+      }
     }
+
     return buckets;
   }
 
@@ -124,8 +149,11 @@ class _StatistiquesScreenState extends State<StatistiquesScreen> {
       listenable: PriseStore.instance,
       builder: (context, _) {
         final buckets = _buckets();
+
         final total = buckets.fold<int>(0, (s, b) => s + b.total);
+
         final done = buckets.fold<int>(0, (s, b) => s + b.done);
+
         final taux = total == 0 ? 0.0 : done / total;
         final pourcent = (taux * 100).round();
 
@@ -153,9 +181,9 @@ class _StatistiquesScreenState extends State<StatistiquesScreen> {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      const Text(
-                        'Statistiques',
-                        style: TextStyle(
+                      Text(
+                        'stat_title'.tr(),
+                        style: const TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.w600,
                           color: _kTitle,
@@ -163,26 +191,30 @@ class _StatistiquesScreenState extends State<StatistiquesScreen> {
                       ),
                     ],
                   ),
+
                   const SizedBox(height: 16),
 
                   // Taux d'observance
                   _observanceCard(taux, pourcent),
+
                   const SizedBox(height: 16),
 
                   // Filtres
                   Row(
                     children: [
-                      _periodChip('7 jours', _Periode.sept),
+                      _periodChip('stat_7_days'.tr(), _Periode.sept),
                       const SizedBox(width: 12),
-                      _periodChip('30 jours', _Periode.trente),
+                      _periodChip('stat_30_days'.tr(), _Periode.trente),
                       const SizedBox(width: 12),
-                      _periodChip('3 mois', _Periode.troisMois),
+                      _periodChip('stat_3_months'.tr(), _Periode.troisMois),
                     ],
                   ),
+
                   const SizedBox(height: 16),
 
                   // Graphique
                   _chartCard(buckets),
+
                   const SizedBox(height: 24),
 
                   // Prises effectuées
@@ -234,14 +266,19 @@ class _StatistiquesScreenState extends State<StatistiquesScreen> {
               ],
             ),
           ),
+
           const SizedBox(width: 14),
+
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  "Taux d'observance",
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                Text(
+                  'stat_adherence_rate'.tr(),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -255,6 +292,7 @@ class _StatistiquesScreenState extends State<StatistiquesScreen> {
               ],
             ),
           ),
+
           _signalIcon(),
         ],
       ),
@@ -271,6 +309,7 @@ class _StatistiquesScreenState extends State<StatistiquesScreen> {
         borderRadius: BorderRadius.circular(3),
       ),
     );
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [bar(14), bar(26), bar(40)],
@@ -280,6 +319,7 @@ class _StatistiquesScreenState extends State<StatistiquesScreen> {
   // ---------- Filtres de période ----------
   Widget _periodChip(String label, _Periode valeur) {
     final actif = _periode == valeur;
+
     return Expanded(
       child: GestureDetector(
         onTap: () => setState(() => _periode = valeur),
@@ -340,8 +380,11 @@ class _StatistiquesScreenState extends State<StatistiquesScreen> {
               ],
             ),
           ),
+
           Container(height: 1.5, color: Colors.black87),
+
           const SizedBox(height: 8),
+
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
@@ -383,15 +426,22 @@ class _StatistiquesScreenState extends State<StatistiquesScreen> {
             ),
             child: const Icon(Icons.check, color: Colors.white, size: 30),
           ),
+
           const SizedBox(width: 18),
+
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Prises effectuées',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              Text(
+                'stat_completed_doses'.tr(),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
+
               const SizedBox(height: 4),
+
               Text(
                 '$done/$total',
                 style: const TextStyle(

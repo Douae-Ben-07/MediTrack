@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 import 'medicament_card.dart' show kGreenDark;
 import 'custom_button.dart';
@@ -98,21 +99,21 @@ class _CustomTextFieldState extends State<CustomTextField> {
 /// Validateurs prêts à l'emploi.
 class Validators {
   static String? requis(String? v) =>
-      (v == null || v.trim().isEmpty) ? 'Ce champ est obligatoire' : null;
+      (v == null || v.trim().isEmpty) ? 'validator_required'.tr() : null;
 
   static String? email(String? v) {
     if (v == null || v.trim().isEmpty) {
-      return 'Ce champ est obligatoire';
+      return 'validator_required'.tr();
     }
 
     final ok = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v.trim());
 
-    return ok ? null : 'Email invalide';
+    return ok ? null : 'validator_email_invalid'.tr();
   }
 
   static String? motDePasse(String? v) =>
-      (v == null || v.length < 6) ? 'Minimum 6 caractères' : null;
+      (v == null || v.length < 6) ? 'validator_password_min'.tr() : null;
 
   static String? nombre(String? v) =>
-      int.tryParse(v ?? '') == null ? 'Entrez un nombre valide' : null;
+      int.tryParse(v ?? '') == null ? 'validator_number_invalid'.tr() : null;
 }

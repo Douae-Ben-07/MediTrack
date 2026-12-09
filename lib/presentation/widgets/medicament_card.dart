@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 // Couleurs partagées
 const kGreen = Color(0xFF2F8F68);
@@ -111,7 +112,7 @@ class MedicamentCard extends StatelessWidget {
                   const SizedBox(height: 5),
                   Text(
                     heuresPrise.isEmpty
-                        ? 'Horaire non défini'
+                        ? 'med_schedule_undefined'.tr()
                         : heuresPrise.join(' • '),
                     style: const TextStyle(
                       fontSize: 12,
@@ -121,7 +122,7 @@ class MedicamentCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 5),
                   Text(
-                    'Stock : $stock',
+                    '${'med_stock'.tr()} : $stock',
                     style: TextStyle(
                       fontSize: 12,
                       color: faible ? kRed : Colors.black54,
@@ -140,7 +141,7 @@ class MedicamentCard extends StatelessWidget {
 }
 
 // ==========================================
-// PAGE "DETAILS DU MEDICAMENT"
+// PAGE DETAILS DU MEDICAMENT
 // ==========================================
 
 class MedicamentDetailScreen extends StatelessWidget {
@@ -191,10 +192,10 @@ class MedicamentDetailScreen extends StatelessWidget {
                       color: kGreenDark,
                     ),
                   ),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Détails du médicament',
-                      style: TextStyle(
+                      'med_details_title'.tr(),
+                      style: const TextStyle(
                         color: kGreenDark,
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
@@ -252,9 +253,9 @@ class MedicamentDetailScreen extends StatelessWidget {
               const SizedBox(height: 20),
 
               // INFORMATIONS GENERALES
-              const Text(
-                'Informations générales',
-                style: TextStyle(
+              Text(
+                'med_general_info'.tr(),
+                style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
                   color: kGreenDark,
@@ -264,27 +265,27 @@ class MedicamentDetailScreen extends StatelessWidget {
 
               _detailCard(
                 icon: Icons.medication_outlined,
-                titre: 'Nom du médicament',
+                titre: 'med_name'.tr(),
                 valeur: nom,
               ),
               _detailCard(
                 icon: Icons.science_outlined,
-                titre: 'Dosage',
+                titre: 'med_dosage'.tr(),
                 valeur: dosage,
               ),
               _detailCard(
                 icon: Icons.category_outlined,
-                titre: 'Forme',
+                titre: 'med_form'.tr(),
                 valeur: forme,
               ),
               _detailCard(
                 icon: Icons.inventory_2_outlined,
-                titre: 'Quantité disponible',
+                titre: 'med_available_quantity'.tr(),
                 valeur: '$stock',
               ),
               _detailCard(
                 icon: Icons.notifications_outlined,
-                titre: 'Seuil d’alerte',
+                titre: 'med_alert_threshold'.tr(),
                 valeur: '$seuil',
                 valeurColor: faible ? kRed : kGreenDark,
               ),
@@ -292,9 +293,9 @@ class MedicamentDetailScreen extends StatelessWidget {
               const SizedBox(height: 15),
 
               // PLANNING DE PRISE
-              const Text(
-                'Planning de prise',
-                style: TextStyle(
+              Text(
+                'med_intake_schedule'.tr(),
+                style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
                   color: kGreenDark,
@@ -304,15 +305,19 @@ class MedicamentDetailScreen extends StatelessWidget {
 
               _detailCard(
                 icon: Icons.repeat,
-                titre: 'Fréquence',
-                valeur: '$frequence fois par jour',
+                titre: 'med_frequency'.tr(),
+                valeur: 'med_times_per_day'.tr(
+                  namedArgs: {'count': frequence.toString()},
+                ),
               ),
 
               ...List.generate(
                 heuresPrise.length,
                 (index) => _detailCard(
                   icon: Icons.access_time,
-                  titre: 'Heure de prise ${index + 1}',
+                  titre: 'med_intake_time'.tr(
+                    namedArgs: {'number': (index + 1).toString()},
+                  ),
                   valeur: heuresPrise[index],
                 ),
               ),
@@ -320,9 +325,9 @@ class MedicamentDetailScreen extends StatelessWidget {
               const SizedBox(height: 15),
 
               // DUREE DU TRAITEMENT
-              const Text(
-                'Durée du traitement',
-                style: TextStyle(
+              Text(
+                'med_treatment_duration'.tr(),
+                style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
                   color: kGreenDark,
@@ -332,25 +337,25 @@ class MedicamentDetailScreen extends StatelessWidget {
 
               _detailCard(
                 icon: Icons.calendar_today_outlined,
-                titre: 'Date de début',
+                titre: 'med_start_date'.tr(),
                 valeur: dateDebut?.isNotEmpty == true
                     ? dateDebut!
-                    : 'Non renseignée',
+                    : 'med_not_provided'.tr(),
               ),
               _detailCard(
                 icon: Icons.event_available_outlined,
-                titre: 'Date de fin',
+                titre: 'med_end_date'.tr(),
                 valeur: dateFin?.isNotEmpty == true
                     ? dateFin!
-                    : 'Non renseignée',
+                    : 'med_not_provided'.tr(),
               ),
 
               const SizedBox(height: 15),
 
               // CONTACT
-              const Text(
-                'Contact',
-                style: TextStyle(
+              Text(
+                'med_contact'.tr(),
+                style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
                   color: kGreenDark,
@@ -360,10 +365,10 @@ class MedicamentDetailScreen extends StatelessWidget {
 
               _detailCard(
                 icon: Icons.phone_outlined,
-                titre: 'Contact d’urgence',
+                titre: 'med_emergency_contact'.tr(),
                 valeur: contact?.isNotEmpty == true
                     ? contact!
-                    : 'Non renseigné',
+                    : 'med_not_provided'.tr(),
               ),
             ],
           ),

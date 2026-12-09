@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 import '../history/history_screen.dart';
-// ⚠️ Beddel had path 7sab fin kayn add_medicament_screen.dart
 import 'add_medicament_screen.dart';
 
 // ───────────────────────── Couleurs ─────────────────────────
@@ -19,7 +19,15 @@ class PlanningScreen extends StatefulWidget {
 }
 
 class _PlanningScreenState extends State<PlanningScreen> {
-  static const _jours = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+  static const _jours = [
+    'planning_mon',
+    'planning_tue',
+    'planning_wed',
+    'planning_thu',
+    'planning_fri',
+    'planning_sat',
+    'planning_sun',
+  ];
 
   late DateTime _selected;
 
@@ -97,6 +105,44 @@ class _PlanningScreenState extends State<PlanningScreen> {
     return h;
   }
 
+  String _formeTraduite(String forme) {
+    switch (forme.trim().toLowerCase()) {
+      case 'comprimé':
+      case 'comprime':
+      case 'comprimés':
+      case 'comprimes':
+      case 'tablet':
+      case 'tablette':
+        return 'form_tablet'.tr();
+
+      case 'gélule':
+      case 'gelule':
+      case 'gélules':
+      case 'gelules':
+      case 'capsule':
+        return 'form_capsule'.tr();
+
+      case 'sirop':
+      case 'syrup':
+        return 'form_syrup'.tr();
+
+      case 'injection':
+      case 'injectable':
+        return 'form_injection'.tr();
+
+      case 'inhalateur':
+      case 'inhaler':
+        return 'form_inhaler'.tr();
+
+      case 'autre':
+      case 'other':
+        return 'form_other'.tr();
+
+      default:
+        return forme.isEmpty ? 'planning_dose'.tr() : forme;
+    }
+  }
+
   Future<void> _ajouter() async {
     await Navigator.push(
       context,
@@ -142,9 +188,9 @@ class _PlanningScreenState extends State<PlanningScreen> {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      const Text(
-                        'Mon planning',
-                        style: TextStyle(
+                      Text(
+                        'planning_title'.tr(),
+                        style: const TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.w600,
                           color: _kGreen,
@@ -161,10 +207,13 @@ class _PlanningScreenState extends State<PlanningScreen> {
                   // Traitements du jour
                   Expanded(
                     child: meds.isEmpty
-                        ? const Center(
+                        ? Center(
                             child: Text(
-                              'Aucun traitement ce jour',
-                              style: TextStyle(color: _kGrey, fontSize: 15),
+                              'planning_no_treatment'.tr(),
+                              style: const TextStyle(
+                                color: _kGrey,
+                                fontSize: 15,
+                              ),
                             ),
                           )
                         : ListView(
@@ -190,9 +239,9 @@ class _PlanningScreenState extends State<PlanningScreen> {
                           borderRadius: BorderRadius.circular(24),
                         ),
                       ),
-                      child: const Text(
-                        'Ajouter un rappel',
-                        style: TextStyle(
+                      child: Text(
+                        'planning_add_reminder'.tr(),
+                        style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
                         ),
@@ -219,7 +268,9 @@ class _PlanningScreenState extends State<PlanningScreen> {
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [for (int i = 0; i < 7; i++) _jourItem(_jours[i], jours[i])],
+        children: [
+          for (int i = 0; i < 7; i++) _jourItem(_jours[i].tr(), jours[i]),
+        ],
       ),
     );
   }
@@ -270,7 +321,7 @@ class _PlanningScreenState extends State<PlanningScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Traitement : ${m.nom}',
+            '${'planning_treatment'.tr()} : ${m.nom}',
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 10),
@@ -301,7 +352,7 @@ class _PlanningScreenState extends State<PlanningScreen> {
 
   Widget _priseRow(MedicamentItem m, String heure, bool estProchaine) {
     final prise = _estPrise(m, heure);
-    final forme = m.forme.isEmpty ? 'dose' : m.forme.toLowerCase();
+    final forme = _formeTraduite(m.forme);
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -349,6 +400,7 @@ class _PlanningScreenState extends State<PlanningScreen> {
         child: const Icon(Icons.check, color: Colors.white, size: 20),
       );
     }
+
     if (estProchaine) {
       return const SizedBox(
         width: 32,
@@ -356,6 +408,7 @@ class _PlanningScreenState extends State<PlanningScreen> {
         child: Icon(Icons.notifications_none, color: _kGreen, size: 30),
       );
     }
+
     return Container(
       width: 32,
       height: 32,
