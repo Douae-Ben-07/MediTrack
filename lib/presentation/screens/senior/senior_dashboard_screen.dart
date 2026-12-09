@@ -1,6 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 import '../../widgets/custom_button.dart';
+
+/// Contrôleur global du Mode Senior
+class SeniorModeController {
+  SeniorModeController._();
+
+  static final ValueNotifier<bool> isSenior = ValueNotifier<bool>(false);
+
+  static void setSeniorMode(bool value) {
+    isSenior.value = value;
+  }
+}
 
 /// Modèle UI simple pour le Mode Senior.
 class SeniorMed {
@@ -8,6 +20,7 @@ class SeniorMed {
   final String dosage;
   final String heure;
   final bool pris;
+
   const SeniorMed({
     required this.nom,
     required this.dosage,
@@ -21,6 +34,7 @@ class SeniorDashboardScreen extends StatelessWidget {
   final void Function(int index)? onPrendre;
   final void Function(String texte)? onEcouter;
   final VoidCallback? onQuitter;
+
   const SeniorDashboardScreen({
     super.key,
     required this.meds,
@@ -31,8 +45,9 @@ class SeniorDashboardScreen extends StatelessWidget {
 
   static const _fond = Color(0xFFFFFFFF);
   static const _texte = Color(0xFF000000);
-  static const _vert = Color(0xFF0B5D3B); // contraste élevé sur blanc
+  static const _vert = Color(0xFF0B5D3B);
   static const _jaune = Color(0xFFFFD84D);
+
   int get _prochainIndex => meds.indexWhere((m) => !m.pris);
 
   @override
@@ -48,10 +63,10 @@ class SeniorDashboardScreen extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Mes médicaments',
-                    style: TextStyle(
+                    'senior_my_medicines'.tr(),
+                    style: const TextStyle(
                       fontSize: 30,
                       fontWeight: FontWeight.w800,
                       color: _texte,
@@ -63,10 +78,11 @@ class SeniorDashboardScreen extends StatelessWidget {
                     iconSize: 34,
                     onPressed: onQuitter,
                     icon: const Icon(Icons.close, color: _texte),
-                    tooltip: 'Quitter le mode senior',
+                    tooltip: 'senior_exit_mode'.tr(),
                   ),
               ],
             ),
+
             const SizedBox(height: 20),
 
             if (prochain != null) ...[
@@ -80,9 +96,9 @@ class SeniorDashboardScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'À prendre maintenant',
-                      style: TextStyle(fontSize: 22, color: _texte),
+                    Text(
+                      'senior_take_now'.tr(),
+                      style: const TextStyle(fontSize: 22, color: _texte),
                     ),
                     const SizedBox(height: 8),
                     Text(
@@ -95,23 +111,32 @@ class SeniorDashboardScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${prochain.dosage}  à  ${prochain.heure}',
+                      'senior_dosage_time'.tr(
+                        namedArgs: {
+                          'dosage': prochain.dosage,
+                          'time': prochain.heure,
+                        },
+                      ),
                       style: const TextStyle(fontSize: 26, color: _texte),
                     ),
                   ],
                 ),
               ),
+
               const SizedBox(height: 16),
+
               CustomButton(
-                label: "J'ai pris mon médicament",
+                label: 'senior_taken_button'.tr(),
                 icon: Icons.check_circle,
                 senior: true,
                 color: _vert,
                 onPressed: onPrendre == null ? null : () => onPrendre!(i),
               ),
+
               const SizedBox(height: 12),
+
               CustomButton(
-                label: 'Écouter',
+                label: 'senior_listen'.tr(),
                 icon: Icons.volume_up,
                 senior: true,
                 outlined: true,
@@ -119,7 +144,12 @@ class SeniorDashboardScreen extends StatelessWidget {
                 onPressed: onEcouter == null
                     ? null
                     : () => onEcouter!(
-                        'Prenez votre ${prochain.nom} ${prochain.dosage}, avec un verre d\'eau',
+                        'senior_listen_message'.tr(
+                          namedArgs: {
+                            'medicine': prochain.nom,
+                            'dosage': prochain.dosage,
+                          },
+                        ),
                       ),
               ),
             ] else
@@ -130,9 +160,9 @@ class SeniorDashboardScreen extends StatelessWidget {
                   borderRadius: BorderRadius.circular(24),
                   border: Border.all(color: _vert, width: 3),
                 ),
-                child: const Text(
-                  'Bravo ! Tout est pris pour aujourd\'hui.',
-                  style: TextStyle(
+                child: Text(
+                  'senior_all_taken'.tr(),
+                  style: const TextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.w800,
                     color: _vert,
@@ -141,15 +171,18 @@ class SeniorDashboardScreen extends StatelessWidget {
               ),
 
             const SizedBox(height: 28),
-            const Text(
-              "Aujourd'hui",
-              style: TextStyle(
+
+            Text(
+              'senior_today'.tr(),
+              style: const TextStyle(
                 fontSize: 26,
                 fontWeight: FontWeight.w800,
                 color: _texte,
               ),
             ),
+
             const SizedBox(height: 12),
+
             ...meds.map(
               (m) => Container(
                 margin: const EdgeInsets.only(bottom: 12),
@@ -180,7 +213,9 @@ class SeniorDashboardScreen extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            '${m.dosage}  •  ${m.heure}',
+                            'senior_dosage_time'.tr(
+                              namedArgs: {'dosage': m.dosage, 'time': m.heure},
+                            ),
                             style: const TextStyle(fontSize: 20, color: _texte),
                           ),
                         ],

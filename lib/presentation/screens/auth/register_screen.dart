@@ -2,15 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 class AppUser {
-  const AppUser({
+  AppUser({
     required this.nom,
     required this.email,
     required this.password,
+    this.telephone = '',
+    this.contactNom = '',
+    this.contactTel = '',
+    this.rappels = true,
+    this.alertesStock = true,
   });
 
-  final String nom;
-  final String email;
+  // Ces champs sont modifiables depuis la page Profil.
+  String nom;
+  String email;
   final String password;
+  String telephone;
+  String contactNom;
+  String contactTel;
+  bool rappels;
+  bool alertesStock;
 
   String get prenom {
     final parts = nom.trim().split(RegExp(r'\s+'));
@@ -18,7 +29,7 @@ class AppUser {
   }
 }
 
-class AuthStore {
+class AuthStore extends ChangeNotifier {
   AuthStore._();
   static final AuthStore instance = AuthStore._();
 
@@ -46,13 +57,49 @@ class AuthStore {
       final match = u.email.toLowerCase() == id || u.nom.toLowerCase() == id;
       if (match && u.password == password) {
         currentUser = u;
+        notifyListeners();
         return u;
       }
     }
     return null;
   }
 
-  void logout() => currentUser = null;
+  void logout() {
+    currentUser = null;
+    notifyListeners();
+  }
+
+  /// Met à jour le profil de l'utilisateur connecté.
+  /// Retourne null si OK, sinon la clé du message d'erreur (traduite par context.tr).
+  String? updateCurrentUser({
+    String? nom,
+    String? email,
+    String? telephone,
+    String? contactNom,
+    String? contactTel,
+    bool? rappels,
+    bool? alertesStock,
+  }) {
+    final u = currentUser;
+    if (u == null) return 'not_logged_in';
+
+    if (email != null) {
+      final mail = email.trim().toLowerCase();
+      final pris = _users.any((x) => x != u && x.email.toLowerCase() == mail);
+      if (pris) return 'email_exists';
+      u.email = mail;
+    }
+
+    if (nom != null) u.nom = nom.trim();
+    if (telephone != null) u.telephone = telephone;
+    if (contactNom != null) u.contactNom = contactNom;
+    if (contactTel != null) u.contactTel = contactTel;
+    if (rappels != null) u.rappels = rappels;
+    if (alertesStock != null) u.alertesStock = alertesStock;
+
+    notifyListeners();
+    return null;
+  }
 }
 
 class RegisterScreen extends StatefulWidget {

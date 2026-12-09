@@ -34,7 +34,6 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  // ---------- ACTIONS ----------
 
   void _snack(String message) {
     ScaffoldMessenger.of(context)
@@ -42,7 +41,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  // CONNEXION : vérifie le compte puis ouvre l'accueil avec le prénom
+ 
   void _login() {
     final id = usernameController.text.trim();
     final pass = passwordController.text;
@@ -64,7 +63,6 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  // CREER UN COMPTE : au retour, l'e-mail est pré-rempli
   Future<void> _openRegister() async {
     final email = await Navigator.push<String>(
       context,
@@ -80,7 +78,6 @@ class _LoginScreenState extends State<LoginScreen> {
     _snack('Compte créé. Connectez-vous.');
   }
 
-  // IMAGE FUNCTION
   Widget buildImage(
     String imageName, {
     double? width,
@@ -142,7 +139,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
 
-            // MEDICINES IMAGE
+      
             Positioned(
               top: MediaQuery.of(context).padding.top + 20,
               right: 0,
@@ -216,7 +213,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                               const SizedBox(height: 35),
 
-                              // WELCOME
+                           
                               Row(
                                 children: [
                                   Text(
@@ -244,7 +241,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                               const SizedBox(height: 28),
 
-                              // USERNAME (e-mail ou nom complet)
+                        
                               _buildField(
                                 controller: usernameController,
                                 hint: 'Nom d’utilisateur ou e-mail',
@@ -253,7 +250,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                               const SizedBox(height: 10),
 
-                              // PASSWORD
+
                               TextField(
                                 controller: passwordController,
                                 obscureText: hidePassword,
@@ -307,7 +304,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                               const SizedBox(height: 1),
 
-                              // REMEMBER ME
+                             
                               Row(
                                 children: [
                                   Checkbox(
@@ -468,7 +465,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                               const SizedBox(height: 90),
 
-                              // FOOTER
+                              
                               Center(
                                 child: Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
@@ -529,7 +526,6 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  // USERNAME FIELD
   Widget _buildField({
     required TextEditingController controller,
     required String hint,

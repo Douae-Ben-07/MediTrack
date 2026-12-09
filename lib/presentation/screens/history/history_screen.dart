@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:easy_localization/easy_localization.dart';
 
-import '../../widgets/custom_button.dart';
+import '../../widgets/custom_button.dart' show SeniorModeController;
 import '../medicaments/medicament_list_screen.dart';
+import '../../profil/profile_screen.dart';
 
-// ───────────────────────── Couleurs ─────────────────────────
 const kBg = Color(0xFFEEF7F2);
 const kGreen = Color(0xFF2F8F68);
 const kGreenDark = Color(0xFF1F7A52);
@@ -11,7 +12,6 @@ const kRed = Color(0xFFE5484D);
 const kAmber = Color(0xFFD98A1B);
 const kChip = Color(0xFFE3ECE7);
 
-// ───────────────────────── Modèle ─────────────────────────
 enum PriseStatus { reussie, oubliee, enRetard }
 
 class Prise {
@@ -26,10 +26,7 @@ class Prise {
   });
 }
 
-// ───────────────────────── Écran Historique ─────────────────────────
 class HistoriqueScreen extends StatefulWidget {
-  /// Optionnel : si null, l'écran lit directement PriseStore
-  /// (et se met à jour automatiquement).
   final List<Prise>? prises;
   final VoidCallback? onBack;
 
@@ -44,13 +41,11 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Se reconstruit à chaque changement dans PriseStore
     return ListenableBuilder(
       listenable: PriseStore.instance,
       builder: (context, _) {
         final source = widget.prises ?? PriseStore.instance.prises;
 
-        // Plus récentes en premier
         final triees = [...source]..sort((a, b) => b.date.compareTo(a.date));
 
         final liste = _filtre == null
@@ -59,38 +54,50 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
 
         return ValueListenableBuilder<bool>(
           valueListenable: SeniorModeController.isSenior,
-          builder: (context, senior, child) {
+          builder: (context, senior, _) {
             return Scaffold(
               backgroundColor: kBg,
-              bottomNavigationBar: _bottomNav(),
+              bottomNavigationBar: _bottomNav(senior),
               body: SafeArea(
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(
-                    senior ? 22 : 16,
-                    senior ? 20 : 12,
-                    senior ? 22 : 16,
+                    senior ? 24 : 16,
+                    senior ? 22 : 12,
+                    senior ? 24 : 16,
                     0,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Titre
                       Row(
                         children: [
-                          if (widget.onBack != null)
-                            IconButton(
-                              onPressed: widget.onBack,
-                              icon: Icon(
-                                Icons.chevron_left,
+                          InkWell(
+                            onTap: () {
+                              if (widget.onBack != null) {
+                                widget.onBack!();
+                              } else {
+                                Navigator.of(context).maybePop();
+                              }
+                            },
+                            borderRadius: BorderRadius.circular(20),
+                            child: Padding(
+                              padding: const EdgeInsets.only(
+                                right: 8,
+                                top: 4,
+                                bottom: 4,
+                              ),
+                              child: Icon(
+                                Icons.arrow_back_ios_new,
                                 color: kGreenDark,
-                                size: senior ? 42 : 30,
+                                size: senior ? 22 : 14,
                               ),
                             ),
+                          ),
                           Expanded(
                             child: Text(
-                              'Historique des prises',
+                              'history_title'.tr(),
                               style: TextStyle(
-                                fontSize: senior ? 27 : 20,
+                                fontSize: senior ? 32 : 20,
                                 fontWeight: FontWeight.w700,
                                 color: kGreenDark,
                               ),
@@ -99,24 +106,34 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                         ],
                       ),
 
-                      SizedBox(height: senior ? 22 : 12),
+                      SizedBox(height: senior ? 26 : 12),
 
-                      // Filtres
                       SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
                         child: Row(
                           children: [
-                            _chip('Tout', null, senior),
-                            _chip('Réussies', PriseStatus.reussie, senior),
-                            _chip('Oubliées', PriseStatus.oubliee, senior),
-                            _chip('En retard', PriseStatus.enRetard, senior),
+                            _chip('filter_all'.tr(), null, senior),
+                            _chip(
+                              'filter_successful'.tr(),
+                              PriseStatus.reussie,
+                              senior,
+                            ),
+                            _chip(
+                              'filter_missed'.tr(),
+                              PriseStatus.oubliee,
+                              senior,
+                            ),
+                            _chip(
+                              'filter_late'.tr(),
+                              PriseStatus.enRetard,
+                              senior,
+                            ),
                           ],
                         ),
                       ),
 
-                      SizedBox(height: senior ? 28 : 20),
+                      SizedBox(height: senior ? 30 : 20),
 
-                      // Liste
                       Expanded(
                         child: liste.isEmpty
                             ? Center(
@@ -125,15 +142,15 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                                   children: [
                                     Icon(
                                       Icons.history,
-                                      size: senior ? 75 : 55,
+                                      size: senior ? 90 : 55,
                                       color: kGreen,
                                     ),
-                                    const SizedBox(height: 12),
+                                    const SizedBox(height: 16),
                                     Text(
-                                      'Aucune prise à afficher',
+                                      'no_doses_to_display'.tr(),
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
-                                        fontSize: senior ? 22 : 16,
+                                        fontSize: senior ? 26 : 16,
                                         color: Colors.black54,
                                         fontWeight: FontWeight.w600,
                                       ),
@@ -144,7 +161,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                             : ListView.separated(
                                 itemCount: liste.length,
                                 separatorBuilder: (_, __) =>
-                                    SizedBox(height: senior ? 20 : 14),
+                                    SizedBox(height: senior ? 22 : 14),
                                 itemBuilder: (_, i) =>
                                     PriseCard(prise: liste[i], senior: senior),
                               ),
@@ -160,7 +177,6 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     );
   }
 
-  // ───────────────────────── Filtre ─────────────────────────
   Widget _chip(String label, PriseStatus? valeur, bool senior) {
     final actif = _filtre == valeur;
 
@@ -170,17 +186,17 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
         onTap: () => setState(() => _filtre = valeur),
         child: Container(
           padding: EdgeInsets.symmetric(
-            horizontal: senior ? 20 : 14,
-            vertical: senior ? 13 : 7,
+            horizontal: senior ? 22 : 14,
+            vertical: senior ? 17 : 7,
           ),
           decoration: BoxDecoration(
             color: actif ? kGreenDark : kChip,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Text(
             label,
             style: TextStyle(
-              fontSize: senior ? 18 : 13,
+              fontSize: senior ? 22 : 13,
               fontWeight: FontWeight.w700,
               color: actif ? Colors.white : Colors.black87,
             ),
@@ -190,75 +206,82 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     );
   }
 
-  // ───────────────────────── Barre de navigation ─────────────────────────
-  Widget _bottomNav() {
-    final double bas = (MediaQuery.of(context).viewPadding.bottom - 10)
-        .clamp(0.0, 100.0)
-        .toDouble();
-
-    return Container(
-      margin: EdgeInsets.fromLTRB(8, 0, 8, bas),
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          _navItem(
-            Icons.home_outlined,
-            'Accueil',
-            onTap: () =>
-                Navigator.of(context).popUntil((route) => route.isFirst),
-          ),
-          _navItem(
-            Icons.medication_outlined,
-            'Médicament',
-            onTap: () {
-              // Pile = [Accueil, Médicaments]
-              Navigator.of(context).popUntil((route) => route.isFirst);
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const MedicamentListScreen()),
-              );
-            },
-          ),
-          _navItem(Icons.calendar_month_outlined, 'Historique', selected: true),
-          _navItem(
-            Icons.person_outline,
-            'Profil',
-            onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Profil : bientôt disponible')),
-              );
-            },
-          ),
-        ],
+  Widget _bottomNav(bool senior) {
+    return SafeArea(
+      top: false,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          children: [
+            _navItem(Icons.home_outlined, 'home'.tr(), 0),
+            _navItem(Icons.medication_outlined, 'medication'.tr(), 1),
+            _navItem(Icons.calendar_month_outlined, 'history'.tr(), 2),
+            _navItem(Icons.person_outline, 'profile'.tr(), 3),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _navItem(
-    IconData icon,
-    String label, {
-    bool selected = false,
-    VoidCallback? onTap,
-  }) {
+  Widget _navItem(IconData icon, String label, int index) {
+    final selected = index == 2;
+
     return Expanded(
       child: InkWell(
-        onTap: onTap,
+        onTap: () {
+          if (selected) return;
+
+          Navigator.of(context).popUntil((route) => route.isFirst);
+
+          switch (index) {
+            case 0:
+              break;
+            case 1:
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const MedicamentListScreen()),
+              );
+              break;
+            case 3:
+              Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => ProfileScreen()));
+              break;
+          }
+        },
+        borderRadius: BorderRadius.circular(10),
         child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: const Color(0xFF16856B), size: 22),
+            Icon(
+              icon,
+              size: 14,
+              color: selected ? kGreenDark : const Color(0xFF8C9691),
+            ),
+            const SizedBox(height: 1),
             Text(
               label,
-              style: const TextStyle(fontSize: 10, color: Colors.black),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 7.5,
+                color: selected ? kGreenDark : const Color(0xFF8C9691),
+                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+              ),
             ),
             const SizedBox(height: 2),
             Container(
+              width: 18,
               height: 2,
-              width: 26,
-              color: selected ? const Color(0xFF16856B) : Colors.transparent,
+              decoration: BoxDecoration(
+                color: selected ? kGreenDark : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
           ],
         ),
@@ -267,7 +290,6 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
   }
 }
 
-// ───────────────────────── Carte d'une prise ─────────────────────────
 class PriseCard extends StatelessWidget {
   final Prise prise;
   final bool senior;
@@ -286,19 +308,19 @@ class PriseCard extends StatelessWidget {
       case PriseStatus.reussie:
         couleur = kGreen;
         icone = Icons.check;
-        texte = 'Prise effectuée';
+        texte = 'dose_taken_status'.tr();
         break;
 
       case PriseStatus.oubliee:
         couleur = kRed;
         icone = Icons.close;
-        texte = 'Oubliée';
+        texte = 'dose_missed_status'.tr();
         break;
 
       case PriseStatus.enRetard:
         couleur = kAmber;
         icone = Icons.priority_high;
-        texte = 'En retard';
+        texte = 'dose_late_status'.tr();
         break;
     }
 
@@ -307,10 +329,10 @@ class PriseCard extends StatelessWidget {
         '${_two(d.day)}/${_two(d.month)} - ${_two(d.hour)}:${_two(d.minute)}';
 
     return Container(
-      padding: EdgeInsets.all(senior ? 22 : 16),
+      padding: EdgeInsets.all(senior ? 26 : 16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         boxShadow: const [
           BoxShadow(
             color: Color(0x0F000000),
@@ -322,11 +344,13 @@ class PriseCard extends StatelessWidget {
       child: Row(
         children: [
           CircleAvatar(
-            radius: senior ? 27 : 18,
+            radius: senior ? 34 : 18,
             backgroundColor: couleur,
-            child: Icon(icone, color: Colors.white, size: senior ? 30 : 20),
+            child: Icon(icone, color: Colors.white, size: senior ? 38 : 20),
           ),
-          SizedBox(width: senior ? 18 : 14),
+
+          SizedBox(width: senior ? 22 : 14),
+
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -334,28 +358,32 @@ class PriseCard extends StatelessWidget {
                 Text(
                   dateTxt,
                   style: TextStyle(
-                    fontSize: senior ? 22 : 17,
+                    fontSize: senior ? 26 : 17,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 5),
+
+                const SizedBox(height: 7),
+
                 Text(
                   prise.medicament,
                   style: TextStyle(
-                    fontSize: senior ? 19 : 14,
+                    fontSize: senior ? 24 : 14,
                     color: Colors.black54,
                   ),
                 ),
-                const SizedBox(height: 8),
+
+                const SizedBox(height: 10),
+
                 Row(
                   children: [
-                    Icon(icone, size: senior ? 21 : 13, color: couleur),
-                    const SizedBox(width: 5),
+                    Icon(icone, size: senior ? 27 : 13, color: couleur),
+                    const SizedBox(width: 7),
                     Flexible(
                       child: Text(
                         texte,
                         style: TextStyle(
-                          fontSize: senior ? 17 : 12,
+                          fontSize: senior ? 22 : 12,
                           fontWeight: FontWeight.w700,
                           color: couleur,
                         ),
@@ -372,9 +400,6 @@ class PriseCard extends StatelessWidget {
   }
 }
 
-// ───────────────────────── Stockage partagé des prises ─────────────────────────
-// ⚠️ En mémoire seulement : les données disparaissent à la fermeture
-// de l'application (le stockage permanent vient à l'étape suivante).
 class PriseStore extends ChangeNotifier {
   PriseStore._();
 
@@ -384,18 +409,14 @@ class PriseStore extends ChangeNotifier {
 
   List<Prise> get prises => List.unmodifiable(_prises);
 
-  /// Nombre de prises réussies
   int get nbReussies =>
       _prises.where((p) => p.statut == PriseStatus.reussie).length;
 
-  /// Nombre total de prises enregistrées
   int get nbTotal => _prises.length;
 
-  /// Taux d'observance en % (0 à 100)
   int get tauxObservance =>
       _prises.isEmpty ? 0 : (nbReussies * 100 / _prises.length).round();
 
-  /// Cette prise (même médicament, même date/heure) est-elle réussie ?
   bool estPrise(String medicament, DateTime date) {
     return _prises.any(
       (p) =>

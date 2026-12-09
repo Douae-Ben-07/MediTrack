@@ -1,11 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 import '../../widgets/custom_button.dart';
-
-// ===============================
-// MODELE + STOCKAGE PARTAGE
-// ===============================
 
 class MedicamentItem {
   const MedicamentItem({
@@ -37,9 +34,6 @@ class MedicamentItem {
 
   bool get stockFaible => stock <= seuil;
 
-  // ---------- NOUVEAU : gestion de la fin du traitement ----------
-
-  /// Convertit "dd/MM/yyyy" en DateTime.
   static DateTime? _parse(String? s) {
     if (s == null || s.isEmpty) return null;
     final p = s.split('/');
@@ -53,8 +47,6 @@ class MedicamentItem {
 
   DateTime? get dateFinDT => _parse(dateFin);
 
-  /// Le traitement est terminé quand la date de fin est dépassée
-  /// (le jour de la date de fin, il est encore actif).
   bool get termine {
     final fin = dateFinDT;
     if (fin == null) return false;
@@ -94,13 +86,10 @@ class MedicamentStore extends ChangeNotifier {
 
   final List<MedicamentItem> _items = [];
 
-  /// Tous les médicaments (actifs + terminés)
   List<MedicamentItem> get items => List.unmodifiable(_items);
 
-  /// NOUVEAU : médicaments dont le traitement est encore en cours
   List<MedicamentItem> get actifs => _items.where((m) => !m.termine).toList();
 
-  /// NOUVEAU : médicaments dont le traitement est terminé (historique)
   List<MedicamentItem> get termines => _items.where((m) => m.termine).toList();
 
   void add(MedicamentItem item) {
@@ -108,10 +97,6 @@ class MedicamentStore extends ChangeNotifier {
     notifyListeners();
   }
 }
-
-// ===============================
-// ECRAN : AJOUTER UN MEDICAMENT
-// ===============================
 
 class AddMedicamentScreen extends StatefulWidget {
   const AddMedicamentScreen({
@@ -130,12 +115,12 @@ class AddMedicamentScreen extends StatefulWidget {
 }
 
 class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
-  // PALETTE
   static const Color _primary = Color(0xFF0B7A4B);
   static const Color _background = Color(0xFFE8F5EE);
   static const Color _field = Color(0xFFE3E8E5);
   static const Color _textSecondary = Color(0xFF6B7280);
 
+  // Les valeurs restent stables dans les données enregistrées.
   static const List<String> _formes = [
     'Comprimé',
     'Gélule',
@@ -156,18 +141,15 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
 
   String? _forme;
 
-  // Fréquence et heures
   int _frequence = 1;
   List<String?> _heures = [null];
 
-  // Dates du traitement
   DateTime? _dateDebut;
   DateTime? _dateFin;
 
   @override
   void initState() {
     super.initState();
-
     _nomCtrl = TextEditingController(text: widget.initialNom ?? '');
     _dosageCtrl = TextEditingController(text: widget.initialDosage ?? '');
   }
@@ -179,24 +161,27 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
     _quantiteCtrl.dispose();
     _seuilCtrl.dispose();
     _contactCtrl.dispose();
-
     super.dispose();
   }
-
-  // ===============================
-  // FORMAT DATE
-  // ===============================
 
   String _formatDate(DateTime date) {
     final jour = date.day.toString().padLeft(2, '0');
     final mois = date.month.toString().padLeft(2, '0');
-
     return '$jour/$mois/${date.year}';
   }
 
-  // ===============================
-  // VALIDATION / ENREGISTREMENT
-  // ===============================
+  String _formeLabel(String forme) {
+    const keys = {
+      'Comprimé': 'form_tablet',
+      'Gélule': 'form_capsule',
+      'Sirop': 'form_syrup',
+      'Injection': 'form_injection',
+      'Inhalateur': 'form_inhaler',
+      'Autre': 'form_other',
+    };
+
+    return (keys[forme] ?? 'form_other').tr();
+  }
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
@@ -210,11 +195,7 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
       'quantite': _quantiteCtrl.text.trim(),
       'seuil': _seuilCtrl.text.trim(),
       'contact': _contactCtrl.text.trim(),
-
-      // Ancien champ : première heure
       'heure': heuresSelectionnees.isEmpty ? '' : heuresSelectionnees.first,
-
-      // Nouveaux champs
       'frequence': _frequence.toString(),
       'heures': heuresSelectionnees.join('|'),
       'dateDebut': _dateDebut == null ? '' : _formatDate(_dateDebut!),
@@ -222,35 +203,35 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
     };
 
     MedicamentStore.instance.add(MedicamentItem.fromForm(data));
-
     widget.onSubmit?.call(data);
-
     Navigator.pop(context, data);
   }
 
-  String? _required(String? v, String label) =>
-      (v == null || v.trim().isEmpty) ? '$label est obligatoire' : null;
+  String? _required(String? v, String label) {
+    if (v == null || v.trim().isEmpty) {
+      return '$label ${'is_required'.tr()}';
+    }
+    return null;
+  }
 
-  String? _number(String? v, String label) =>
-      int.tryParse((v ?? '').trim()) == null
-      ? '$label : entrez un nombre'
-      : null;
+  String? _number(String? v, String label) {
+    if (int.tryParse((v ?? '').trim()) == null) {
+      return '$label ${'enter_a_number'.tr()}';
+    }
+    return null;
+  }
 
   String? _validatePhone(String? v) {
     if (v == null || v.trim().isEmpty) {
-      return 'Le numéro est obligatoire';
+      return 'phone_required'.tr();
     }
 
     if (!RegExp(r'^[0-9]{10}$').hasMatch(v.trim())) {
-      return 'Le numéro doit contenir exactement 10 chiffres';
+      return 'phone_exactly_10_digits'.tr();
     }
 
     return null;
   }
-
-  // ===============================
-  // CHANGER LA FREQUENCE
-  // ===============================
 
   void _changerFrequence(int? value) {
     if (value == null) return;
@@ -258,7 +239,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
     setState(() {
       _frequence = value;
 
-      // Adapter le nombre d'heures à la fréquence
       if (_heures.length < value) {
         _heures.addAll(List<String?>.filled(value - _heures.length, null));
       } else if (_heures.length > value) {
@@ -266,10 +246,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
       }
     });
   }
-
-  // ===============================
-  // CHOISIR UNE HEURE
-  // ===============================
 
   Future<void> _selectHeure(int index) async {
     final TimeOfDay? picked = await showTimePicker(
@@ -300,10 +276,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
     }
   }
 
-  // ===============================
-  // CHOISIR UNE DATE
-  // ===============================
-
   Future<void> _selectDate(bool debut) async {
     final maintenant = DateTime.now();
 
@@ -316,9 +288,7 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
       initialDate: initialDate,
       firstDate: debut ? DateTime(2020) : (_dateDebut ?? DateTime(2020)),
       lastDate: DateTime(2100),
-      helpText: debut
-          ? 'Date de début du traitement'
-          : 'Date de fin du traitement',
+      helpText: debut ? 'treatment_start_date'.tr() : 'treatment_end_date'.tr(),
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
@@ -339,8 +309,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
         if (debut) {
           _dateDebut = picked;
 
-          // Si la nouvelle date de début dépasse la fin,
-          // on réinitialise la date de fin.
           if (_dateFin != null && _dateFin!.isBefore(picked)) {
             _dateFin = null;
           }
@@ -350,10 +318,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
       });
     }
   }
-
-  // ===============================
-  // BUILD
-  // ===============================
 
   @override
   Widget build(BuildContext context) {
@@ -373,7 +337,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // EN-TETE
                   Row(
                     children: [
                       InkWell(
@@ -387,7 +350,7 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
-                          'Ajouter un médicament',
+                          'add_medicine_title'.tr(),
                           style: TextStyle(
                             fontSize: senior ? 26 : 20,
                             fontWeight: FontWeight.w600,
@@ -401,7 +364,7 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                   Padding(
                     padding: const EdgeInsets.only(left: 28, top: 4),
                     child: Text(
-                      'Ajoutez un médicament à votre traitement',
+                      'add_medicine_subtitle'.tr(),
                       style: TextStyle(
                         fontSize: senior ? 17 : 12,
                         color: _textSecondary,
@@ -411,7 +374,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
 
                   SizedBox(height: senior ? 26 : 20),
 
-                  // CARTE FORMULAIRE
                   Container(
                     padding: EdgeInsets.all(senior ? 20 : 16),
                     decoration: BoxDecoration(
@@ -424,17 +386,17 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                         children: [
                           _input(
                             controller: _nomCtrl,
-                            label: 'Nom du médicament',
+                            label: 'medicine_name'.tr(),
                             icon: Icons.medication_outlined,
-                            validator: (v) => _required(v, 'Le nom'),
+                            validator: (v) => _required(v, 'name_label'.tr()),
                             senior: senior,
                           ),
 
                           _input(
                             controller: _dosageCtrl,
-                            label: 'Dosage',
+                            label: 'dosage'.tr(),
                             icon: Icons.science_outlined,
-                            validator: (v) => _required(v, 'Le dosage'),
+                            validator: (v) => _required(v, 'dosage_label'.tr()),
                             senior: senior,
                           ),
 
@@ -442,25 +404,26 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
 
                           _input(
                             controller: _quantiteCtrl,
-                            label: 'Quantité initiale',
+                            label: 'initial_quantity'.tr(),
                             icon: Icons.inventory_2_outlined,
                             keyboard: TextInputType.number,
-                            validator: (v) => _number(v, 'La quantité'),
+                            validator: (v) => _number(v, 'quantity_label'.tr()),
                             senior: senior,
                           ),
 
                           _input(
                             controller: _seuilCtrl,
-                            label: 'Seuil d\'alerte',
+                            label: 'alert_threshold'.tr(),
                             icon: Icons.notifications_none,
                             keyboard: TextInputType.number,
-                            validator: (v) => _number(v, 'Le seuil'),
+                            validator: (v) =>
+                                _number(v, 'threshold_label'.tr()),
                             senior: senior,
                           ),
 
                           _input(
                             controller: _contactCtrl,
-                            label: 'Contact d\'urgence',
+                            label: 'emergency_contact'.tr(),
                             icon: Icons.phone_outlined,
                             keyboard: TextInputType.phone,
                             validator: _validatePhone,
@@ -471,41 +434,37 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                             senior: senior,
                           ),
 
-                          // FREQUENCE
                           _frequenceDropdown(senior),
 
-                          // HEURES DYNAMIQUES
                           ...List.generate(
                             _frequence,
                             (index) => _heurePriseField(index, senior),
                           ),
 
-                          // DATE DEBUT
                           _dateField(
-                            label: 'Date de début',
+                            label: 'start_date'.tr(),
                             icon: Icons.calendar_today_outlined,
                             date: _dateDebut,
                             onTap: () => _selectDate(true),
                             validator: (v) => _dateDebut == null
-                                ? 'Choisissez la date de début'
+                                ? 'choose_start_date'.tr()
                                 : null,
                             senior: senior,
                           ),
 
-                          // DATE FIN
                           _dateField(
-                            label: 'Date de fin',
+                            label: 'end_date'.tr(),
                             icon: Icons.event_available_outlined,
                             date: _dateFin,
                             onTap: () => _selectDate(false),
                             validator: (v) {
                               if (_dateFin == null) {
-                                return 'Choisissez la date de fin';
+                                return 'choose_end_date'.tr();
                               }
 
                               if (_dateDebut != null &&
                                   _dateFin!.isBefore(_dateDebut!)) {
-                                return 'La date de fin doit être après le début';
+                                return 'end_date_after_start'.tr();
                               }
 
                               return null;
@@ -519,7 +478,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
 
                   SizedBox(height: senior ? 32 : 28),
 
-                  // BOUTON AJOUTER
                   SizedBox(
                     width: double.infinity,
                     height: senior ? 68 : 52,
@@ -534,7 +492,7 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                         ),
                       ),
                       child: Text(
-                        'Ajouter',
+                        'add_button'.tr(),
                         style: TextStyle(
                           fontSize: senior ? 22 : 16,
                           fontWeight: FontWeight.w600,
@@ -551,17 +509,13 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
     );
   }
 
-  // ===============================
-  // FREQUENCE PAR JOUR
-  // ===============================
-
   Widget _frequenceDropdown(bool senior) {
     return Padding(
       padding: EdgeInsets.only(bottom: senior ? 18 : 12),
       child: DropdownButtonFormField<int>(
         initialValue: _frequence,
         isExpanded: true,
-        decoration: _decoration('Fréquence par jour', Icons.repeat, senior),
+        decoration: _decoration('frequency_per_day'.tr(), Icons.repeat, senior),
         items: List.generate(4, (index) {
           final nombre = index + 1;
 
@@ -569,20 +523,18 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
             value: nombre,
             alignment: Alignment.center,
             child: Text(
-              nombre == 1 ? '1 fois par jour' : '$nombre fois par jour',
+              nombre == 1
+                  ? 'once_per_day'.tr()
+                  : 'times_per_day'.tr(args: [nombre.toString()]),
               style: TextStyle(fontSize: senior ? 19 : 14),
             ),
           );
         }),
         onChanged: _changerFrequence,
-        validator: (v) => v == null ? 'Choisissez une fréquence' : null,
+        validator: (v) => v == null ? 'choose_frequency'.tr() : null,
       ),
     );
   }
-
-  // ===============================
-  // HEURES DE PRISE
-  // ===============================
 
   Widget _heurePriseField(int index, bool senior) {
     return Padding(
@@ -592,17 +544,17 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
         readOnly: true,
         onTap: () => _selectHeure(index),
         validator: (v) => _heures[index] == null
-            ? 'Choisissez l\'heure de prise ${index + 1}'
+            ? 'choose_dose_time'.tr(args: [(index + 1).toString()])
             : null,
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: senior ? 19 : 14),
         decoration:
             _decoration(
-              'Heure de prise ${index + 1}',
+              'dose_time'.tr(args: [(index + 1).toString()]),
               Icons.access_time,
               senior,
             ).copyWith(
-              hintText: _heures[index] ?? 'Choisir une heure',
+              hintText: _heures[index] ?? 'choose_time'.tr(),
               suffixIcon: Icon(
                 Icons.schedule,
                 color: _primary,
@@ -612,10 +564,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
       ),
     );
   }
-
-  // ===============================
-  // DATES DE TRAITEMENT
-  // ===============================
 
   Widget _dateField({
     required String label,
@@ -645,10 +593,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
     );
   }
 
-  // ===============================
-  // ICONE DU CHAMP
-  // ===============================
-
   Widget _leadingIcon(IconData icon, bool senior) {
     final size = senior ? 42.0 : 32.0;
 
@@ -663,10 +607,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
       child: Icon(icon, size: senior ? 25 : 18, color: _primary),
     );
   }
-
-  // ===============================
-  // STYLE DES CHAMPS
-  // ===============================
 
   InputDecoration _decoration(String label, IconData icon, bool senior) {
     return InputDecoration(
@@ -686,10 +626,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
       ),
     );
   }
-
-  // ===============================
-  // CHAMP DE SAISIE
-  // ===============================
 
   Widget _input({
     required TextEditingController controller,
@@ -714,10 +650,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
     );
   }
 
-  // ===============================
-  // LISTE DES FORMES
-  // ===============================
-
   Widget _formeDropdown(bool senior) {
     return Padding(
       padding: EdgeInsets.only(bottom: senior ? 18 : 12),
@@ -731,7 +663,7 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
           size: senior ? 30 : 24,
         ),
         decoration: _decoration(
-          'Forme (comprimé...)',
+          'medicine_form'.tr(),
           Icons.category_outlined,
           senior,
         ),
@@ -739,11 +671,14 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
           return DropdownMenuItem<String>(
             value: f,
             alignment: Alignment.center,
-            child: Text(f, style: TextStyle(fontSize: senior ? 19 : 14)),
+            child: Text(
+              _formeLabel(f),
+              style: TextStyle(fontSize: senior ? 19 : 14),
+            ),
           );
         }).toList(),
         onChanged: (v) => setState(() => _forme = v),
-        validator: (v) => v == null ? 'Choisissez une forme' : null,
+        validator: (v) => v == null ? 'choose_form'.tr() : null,
       ),
     );
   }
