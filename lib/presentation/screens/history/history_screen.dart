@@ -1,0 +1,442 @@
+import 'package:flutter/material.dart';
+import 'package:easy_localization/easy_localization.dart';
+
+import '../../widgets/custom_button.dart' show SeniorModeController;
+import '../medicaments/medicament_list_screen.dart';
+import '../../profil/profile_screen.dart';
+
+const kBg = Color(0xFFEEF7F2);
+const kGreen = Color(0xFF2F8F68);
+const kGreenDark = Color(0xFF1F7A52);
+const kRed = Color(0xFFE5484D);
+const kAmber = Color(0xFFD98A1B);
+const kChip = Color(0xFFE3ECE7);
+
+enum PriseStatus { reussie, oubliee, enRetard }
+
+class Prise {
+  final DateTime date;
+  final String medicament;
+  final PriseStatus statut;
+
+  const Prise({
+    required this.date,
+    required this.medicament,
+    required this.statut,
+  });
+}
+
+class HistoriqueScreen extends StatefulWidget {
+  final List<Prise>? prises;
+  final VoidCallback? onBack;
+
+  const HistoriqueScreen({super.key, this.prises, this.onBack});
+
+  @override
+  State<HistoriqueScreen> createState() => _HistoriqueScreenState();
+}
+
+class _HistoriqueScreenState extends State<HistoriqueScreen> {
+  PriseStatus? _filtre;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: PriseStore.instance,
+      builder: (context, _) {
+        final source = widget.prises ?? PriseStore.instance.prises;
+
+        final triees = [...source]..sort((a, b) => b.date.compareTo(a.date));
+
+        final liste = _filtre == null
+            ? triees
+            : triees.where((p) => p.statut == _filtre).toList();
+
+        return ValueListenableBuilder<bool>(
+          valueListenable: SeniorModeController.isSenior,
+          builder: (context, senior, _) {
+            return Scaffold(
+              backgroundColor: kBg,
+              bottomNavigationBar: _bottomNav(senior),
+              body: SafeArea(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    senior ? 24 : 16,
+                    senior ? 22 : 12,
+                    senior ? 24 : 16,
+                    0,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          InkWell(
+                            onTap: () {
+                              if (widget.onBack != null) {
+                                widget.onBack!();
+                              } else {
+                                Navigator.of(context).maybePop();
+                              }
+                            },
+                            borderRadius: BorderRadius.circular(20),
+                            child: Padding(
+                              padding: const EdgeInsets.only(
+                                right: 8,
+                                top: 4,
+                                bottom: 4,
+                              ),
+                              child: Icon(
+                                Icons.arrow_back_ios_new,
+                                color: kGreenDark,
+                                size: senior ? 22 : 14,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(
+                              'history_title'.tr(),
+                              style: TextStyle(
+                                fontSize: senior ? 32 : 20,
+                                fontWeight: FontWeight.w700,
+                                color: kGreenDark,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      SizedBox(height: senior ? 26 : 12),
+
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            _chip('filter_all'.tr(), null, senior),
+                            _chip(
+                              'filter_successful'.tr(),
+                              PriseStatus.reussie,
+                              senior,
+                            ),
+                            _chip(
+                              'filter_missed'.tr(),
+                              PriseStatus.oubliee,
+                              senior,
+                            ),
+                            _chip(
+                              'filter_late'.tr(),
+                              PriseStatus.enRetard,
+                              senior,
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      SizedBox(height: senior ? 30 : 20),
+
+                      Expanded(
+                        child: liste.isEmpty
+                            ? Center(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.history,
+                                      size: senior ? 90 : 55,
+                                      color: kGreen,
+                                    ),
+                                    const SizedBox(height: 16),
+                                    Text(
+                                      'no_doses_to_display'.tr(),
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: senior ? 26 : 16,
+                                        color: Colors.black54,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : ListView.separated(
+                                itemCount: liste.length,
+                                separatorBuilder: (_, __) =>
+                                    SizedBox(height: senior ? 22 : 14),
+                                itemBuilder: (_, i) =>
+                                    PriseCard(prise: liste[i], senior: senior),
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _chip(String label, PriseStatus? valeur, bool senior) {
+    final actif = _filtre == valeur;
+
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: GestureDetector(
+        onTap: () => setState(() => _filtre = valeur),
+        child: Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: senior ? 22 : 14,
+            vertical: senior ? 17 : 7,
+          ),
+          decoration: BoxDecoration(
+            color: actif ? kGreenDark : kChip,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: senior ? 22 : 13,
+              fontWeight: FontWeight.w700,
+              color: actif ? Colors.white : Colors.black87,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _bottomNav(bool senior) {
+    return SafeArea(
+      top: false,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          children: [
+            _navItem(Icons.home_outlined, 'home'.tr(), 0),
+            _navItem(Icons.medication_outlined, 'medication'.tr(), 1),
+            _navItem(Icons.calendar_month_outlined, 'history'.tr(), 2),
+            _navItem(Icons.person_outline, 'profile'.tr(), 3),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _navItem(IconData icon, String label, int index) {
+    final selected = index == 2;
+
+    return Expanded(
+      child: InkWell(
+        onTap: () {
+          if (selected) return;
+
+          Navigator.of(context).popUntil((route) => route.isFirst);
+
+          switch (index) {
+            case 0:
+              break;
+            case 1:
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const MedicamentListScreen()),
+              );
+              break;
+            case 3:
+              Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => ProfileScreen()));
+              break;
+          }
+        },
+        borderRadius: BorderRadius.circular(10),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 14,
+              color: selected ? kGreenDark : const Color(0xFF8C9691),
+            ),
+            const SizedBox(height: 1),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 7.5,
+                color: selected ? kGreenDark : const Color(0xFF8C9691),
+                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Container(
+              width: 18,
+              height: 2,
+              decoration: BoxDecoration(
+                color: selected ? kGreenDark : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class PriseCard extends StatelessWidget {
+  final Prise prise;
+  final bool senior;
+
+  const PriseCard({super.key, required this.prise, this.senior = false});
+
+  String _two(int n) => n.toString().padLeft(2, '0');
+
+  @override
+  Widget build(BuildContext context) {
+    late final Color couleur;
+    late final IconData icone;
+    late final String texte;
+
+    switch (prise.statut) {
+      case PriseStatus.reussie:
+        couleur = kGreen;
+        icone = Icons.check;
+        texte = 'dose_taken_status'.tr();
+        break;
+
+      case PriseStatus.oubliee:
+        couleur = kRed;
+        icone = Icons.close;
+        texte = 'dose_missed_status'.tr();
+        break;
+
+      case PriseStatus.enRetard:
+        couleur = kAmber;
+        icone = Icons.priority_high;
+        texte = 'dose_late_status'.tr();
+        break;
+    }
+
+    final d = prise.date;
+    final dateTxt =
+        '${_two(d.day)}/${_two(d.month)} - ${_two(d.hour)}:${_two(d.minute)}';
+
+    return Container(
+      padding: EdgeInsets.all(senior ? 26 : 16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0F000000),
+            blurRadius: 4,
+            offset: Offset(0, 1),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: senior ? 34 : 18,
+            backgroundColor: couleur,
+            child: Icon(icone, color: Colors.white, size: senior ? 38 : 20),
+          ),
+
+          SizedBox(width: senior ? 22 : 14),
+
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  dateTxt,
+                  style: TextStyle(
+                    fontSize: senior ? 26 : 17,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+
+                const SizedBox(height: 7),
+
+                Text(
+                  prise.medicament,
+                  style: TextStyle(
+                    fontSize: senior ? 24 : 14,
+                    color: Colors.black54,
+                  ),
+                ),
+
+                const SizedBox(height: 10),
+
+                Row(
+                  children: [
+                    Icon(icone, size: senior ? 27 : 13, color: couleur),
+                    const SizedBox(width: 7),
+                    Flexible(
+                      child: Text(
+                        texte,
+                        style: TextStyle(
+                          fontSize: senior ? 22 : 12,
+                          fontWeight: FontWeight.w700,
+                          color: couleur,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class PriseStore extends ChangeNotifier {
+  PriseStore._();
+
+  static final PriseStore instance = PriseStore._();
+
+  final List<Prise> _prises = [];
+
+  List<Prise> get prises => List.unmodifiable(_prises);
+
+  int get nbReussies =>
+      _prises.where((p) => p.statut == PriseStatus.reussie).length;
+
+  int get nbTotal => _prises.length;
+
+  int get tauxObservance =>
+      _prises.isEmpty ? 0 : (nbReussies * 100 / _prises.length).round();
+
+  bool estPrise(String medicament, DateTime date) {
+    return _prises.any(
+      (p) =>
+          p.medicament == medicament &&
+          p.date == date &&
+          p.statut == PriseStatus.reussie,
+    );
+  }
+
+  void ajouter(Prise prise) {
+    _prises.removeWhere(
+      (p) => p.medicament == prise.medicament && p.date == prise.date,
+    );
+
+    _prises.add(prise);
+    notifyListeners();
+  }
+
+  void supprimer(DateTime date, String medicament) {
+    _prises.removeWhere((p) => p.medicament == medicament && p.date == date);
+    notifyListeners();
+  }
+}
