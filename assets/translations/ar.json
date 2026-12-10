@@ -225,5 +225,11 @@
   "med_end_date": "تاريخ النهاية",
   "med_not_provided": "غير محدد",
   "med_contact": "جهة الاتصال",
-  "med_emergency_contact": "جهة اتصال الطوارئ"
+  "med_emergency_contact": "جهة اتصال الطوارئ",
+  "home": "الرئيسية",
+  "medication": "الأدوية",
+  "history": "السجل",
+  "profile": "الملف الشخصي",
+  "notifications": "الإشعارات"
 }
+

@@ -7,10 +7,6 @@ import '../../widgets/medicament_card.dart';
 import '../history/history_screen.dart';
 import '../../profil/profile_screen.dart';
 
-// ===============================
-// PAGE MEDICAMENTS
-// ===============================
-
 class MedicamentListScreen extends StatefulWidget {
   const MedicamentListScreen({super.key, this.onItemPressed});
 
@@ -32,19 +28,11 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
 
   String _query = '';
 
-  // ===============================
-  // RECHERCHE
-  // ===============================
-
   List<MedicamentItem> _filtrer(List<MedicamentItem> tous) {
     if (_query.isEmpty) return tous;
 
     return tous.where((m) => m.nom.toLowerCase().contains(_query)).toList();
   }
-
-  // ===============================
-  // AJOUTER UN MEDICAMENT
-  // ===============================
 
   Future<void> _ajouterMedicament() async {
     final data = await Navigator.push<Map<String, String>>(
@@ -58,10 +46,6 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
       context,
     ).showSnackBar(SnackBar(content: Text('medicine_added_successfully'.tr())));
   }
-
-  // ===============================
-  // OUVRIR LES DETAILS
-  // ===============================
 
   void _ouvrirDetails(MedicamentItem m) {
     widget.onItemPressed?.call(m);
@@ -84,10 +68,6 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
       ),
     );
   }
-
-  // ===============================
-  // BARRE DE NAVIGATION
-  // ===============================
 
   Widget _bottomNav() {
     return Container(
@@ -217,10 +197,8 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
             ),
           ),
 
-          // BARRE DE NAVIGATION
           bottomNavigationBar: _bottomNav(),
 
-          // BODY
           body: SafeArea(
             child: Padding(
               padding: EdgeInsets.fromLTRB(
@@ -268,7 +246,6 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
 
                   SizedBox(height: senior ? 22 : 16),
 
-                  // RECHERCHE
                   TextField(
                     style: TextStyle(fontSize: senior ? 19 : 14),
                     onChanged: (v) {
@@ -297,7 +274,6 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
 
                   SizedBox(height: senior ? 22 : 16),
 
-                  // LISTE DES MEDICAMENTS
                   Expanded(
                     child: ListenableBuilder(
                       listenable: MedicamentStore.instance,
@@ -327,10 +303,6 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
       },
     );
   }
-
-  // ===============================
-  // PAGE VIDE
-  // ===============================
 
   Widget _vide(bool aucunMedicament, bool senior) {
     return Center(
@@ -368,10 +340,6 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
       ),
     );
   }
-
-  // ===============================
-  // CARTE MEDICAMENT
-  // ===============================
 
   Widget _card(MedicamentItem m, bool senior) {
     final bool faible = m.stockFaible;
@@ -500,10 +468,6 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
       ),
     );
   }
-
-  // ===============================
-  // ICONES SELON LA FORME
-  // ===============================
 
   IconData _iconForme(String forme) {
     switch (forme.toLowerCase()) {

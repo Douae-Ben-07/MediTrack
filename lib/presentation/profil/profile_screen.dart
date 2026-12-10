@@ -488,8 +488,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   );
 }
 
-// ================= EMERGENCY CONTACT =================
-
 class EmergencyContactScreen extends StatefulWidget {
   final AppUser user;
 

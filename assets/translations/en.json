@@ -225,5 +225,12 @@
   "med_end_date": "End date",
   "med_not_provided": "Not provided",
   "med_contact": "Contact",
-  "med_emergency_contact": "Emergency contact"
+  "med_emergency_contact": "Emergency contact",
+  
+  "home": "Home",
+  "medication": "Medication",
+  "history": "History",
+  "profile": "Profile",
+  "notifications": "Notifications"
+
 }
