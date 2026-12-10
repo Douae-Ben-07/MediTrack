@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 import 'add_medicament_screen.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/medicament_card.dart';
 import '../history/history_screen.dart';
+import '../../profil/profile_screen.dart';
 
 // ===============================
 // PAGE MEDICAMENTS
@@ -19,7 +21,6 @@ class MedicamentListScreen extends StatefulWidget {
 }
 
 class _MedicamentListScreenState extends State<MedicamentListScreen> {
-  // COULEURS
   static const Color _primary = Color(0xFF0B7A4B);
   static const Color _background = Color(0xFFE8F5EE);
   static const Color _field = Color(0xFFDDE5E0);
@@ -53,9 +54,9 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
 
     if (!mounted || data == null) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Médicament ajouté avec succès')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('medicine_added_successfully'.tr())));
   }
 
   // ===============================
@@ -85,17 +86,14 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
   }
 
   // ===============================
-  // BARRE DE NAVIGATION EN BAS
+  // BARRE DE NAVIGATION
   // ===============================
 
   Widget _bottomNav() {
-    final double bas = (MediaQuery.of(context).viewPadding.bottom - 10)
-        .clamp(0.0, 100.0)
-        .toDouble();
-
     return Container(
-      margin: EdgeInsets.fromLTRB(8, 0, 8, bas),
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+      height: 38,
+      padding: const EdgeInsets.symmetric(horizontal: 3),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
@@ -103,78 +101,100 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
       child: Row(
         children: [
           _navItem(
-            Icons.home_outlined,
-            'Accueil',
-            onTap: () {
-              if (Navigator.of(context).canPop()) {
-                Navigator.of(context).pop();
-              }
-            },
+            icon: Icons.home_outlined,
+            label: 'home'.tr(),
+            index: 0,
+            currentIndex: 1,
           ),
-
-          _navItem(Icons.medication_outlined, 'Médicament', selected: true),
-
           _navItem(
-            Icons.calendar_month_outlined,
-            'Historique',
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => HistoriqueScreen(
-                    onBack: () => Navigator.of(context).pop(),
-                  ),
-                ),
-              );
-            },
+            icon: Icons.medication_outlined,
+            label: 'medication'.tr(),
+            index: 1,
+            currentIndex: 1,
           ),
-
           _navItem(
-            Icons.person_outline,
-            'Profil',
-            onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Profil : bientôt disponible')),
-              );
-            },
+            icon: Icons.calendar_month_outlined,
+            label: 'history'.tr(),
+            index: 2,
+            currentIndex: 1,
+          ),
+          _navItem(
+            icon: Icons.person_outline,
+            label: 'profile'.tr(),
+            index: 3,
+            currentIndex: 1,
           ),
         ],
       ),
     );
   }
 
-  Widget _navItem(
-    IconData icon,
-    String label, {
-    bool selected = false,
-    VoidCallback? onTap,
+  Widget _navItem({
+    required IconData icon,
+    required String label,
+    required int index,
+    required int currentIndex,
   }) {
+    final selected = index == currentIndex;
+
     return Expanded(
       child: InkWell(
-        onTap: onTap,
+        onTap: () {
+          if (selected) return;
+
+          Navigator.of(context).popUntil((route) => route.isFirst);
+
+          switch (index) {
+            case 0:
+              break;
+            case 2:
+              Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => HistoriqueScreen()));
+              break;
+            case 3:
+              Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => ProfileScreen()));
+              break;
+          }
+        },
+        borderRadius: BorderRadius.circular(10),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: const Color(0xFF16856B), size: 22),
+            Icon(
+              icon,
+              size: 14,
+              color: selected
+                  ? const Color(0xFF1F7A52)
+                  : const Color(0xFF8C9691),
+            ),
+            const SizedBox(height: 1),
             Text(
               label,
-              style: const TextStyle(fontSize: 10, color: Colors.black),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 7.5,
+                color: selected
+                    ? const Color(0xFF1F7A52)
+                    : const Color(0xFF8C9691),
+                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+              ),
             ),
             const SizedBox(height: 2),
             Container(
+              width: 20,
               height: 2,
-              width: 26,
-              color: selected ? const Color(0xFF16856B) : Colors.transparent,
+              decoration: BoxDecoration(
+                color: selected ? const Color(0xFF1F7A52) : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
           ],
         ),
       ),
     );
   }
-
-  // ===============================
-  // BUILD
-  // ===============================
 
   @override
   Widget build(BuildContext context) {
@@ -191,7 +211,7 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
             child: FloatingActionButton(
               backgroundColor: _primary,
               foregroundColor: Colors.white,
-              tooltip: 'Ajouter un médicament',
+              tooltip: 'add_medicine_title'.tr(),
               onPressed: _ajouterMedicament,
               child: Icon(Icons.add, size: senior ? 34 : 24),
             ),
@@ -225,7 +245,7 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        'Médicaments',
+                        'medicaments_title'.tr(),
                         style: TextStyle(
                           fontSize: senior ? 27 : 20,
                           fontWeight: FontWeight.w600,
@@ -238,7 +258,7 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
                   Padding(
                     padding: const EdgeInsets.only(left: 28, top: 2),
                     child: Text(
-                      'Gérez facilement vos traitements',
+                      'manage_treatments_subtitle'.tr(),
                       style: TextStyle(
                         fontSize: senior ? 17 : 12,
                         color: _textSecondary,
@@ -257,7 +277,7 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
                       });
                     },
                     decoration: InputDecoration(
-                      hintText: 'Rechercher un médicament...',
+                      hintText: 'search_medicine_hint'.tr(),
                       hintStyle: TextStyle(
                         fontSize: senior ? 17 : 13,
                         color: _textSecondary,
@@ -327,8 +347,8 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
 
           Text(
             aucunMedicament
-                ? 'Aucun médicament ajouté.'
-                : 'Aucun médicament trouvé.',
+                ? 'no_medicine_added'.tr()
+                : 'no_medicine_found'.tr(),
             style: TextStyle(fontSize: senior ? 20 : 14, color: _textSecondary),
             textAlign: TextAlign.center,
           ),
@@ -337,7 +357,7 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
 
           if (aucunMedicament)
             Text(
-              'Appuyez sur + pour ajouter un médicament.',
+              'press_plus_to_add_medicine'.tr(),
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: senior ? 17 : 12,
@@ -410,15 +430,15 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
 
                     Text(
                       m.prochainePrise == null
-                          ? 'Prochaine prise : non définie'
-                          : 'Prochaine prise : ${m.prochainePrise}',
+                          ? 'next_dose_not_defined'.tr()
+                          : 'next_dose_time'.tr(args: [m.prochainePrise!]),
                       style: TextStyle(fontSize: senior ? 16 : 12),
                     ),
 
                     const SizedBox(height: 4),
 
                     Text(
-                      'Seuil d’alerte : ${m.seuil}',
+                      'alert_threshold_value'.tr(args: [m.seuil.toString()]),
                       style: TextStyle(
                         fontSize: senior ? 16 : 11,
                         color: _textSecondary,
@@ -444,7 +464,7 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
-                      'Stock : ${m.stock}',
+                      'stock_value'.tr(args: [m.stock.toString()]),
                       style: TextStyle(
                         fontSize: senior ? 15 : 11,
                         fontWeight: FontWeight.w600,
@@ -457,7 +477,7 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
 
                   if (faible)
                     Text(
-                      'Stock faible',
+                      'low_stock'.tr(),
                       style: TextStyle(
                         fontSize: senior ? 14 : 10,
                         color: _danger,
