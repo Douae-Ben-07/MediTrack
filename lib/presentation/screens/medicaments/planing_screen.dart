@@ -4,13 +4,11 @@ import 'package:easy_localization/easy_localization.dart';
 import '../history/history_screen.dart';
 import 'add_medicament_screen.dart';
 
-// ───────────────────────── Couleurs ─────────────────────────
 const _kBg = Color(0xFFEAF5EF);
 const _kGreen = Color(0xFF0F7B4F);
 const _kGrey = Color(0xFF6B7280);
 const _kEmpty = Color(0xFFDDE3E0);
 
-// ───────────────────────── Écran : Mon planning ─────────────────────────
 class PlanningScreen extends StatefulWidget {
   const PlanningScreen({super.key});
 
@@ -38,7 +36,6 @@ class _PlanningScreenState extends State<PlanningScreen> {
     _selected = DateTime(n.year, n.month, n.day);
   }
 
-  // ---------- Outils ----------
   DateTime? _parse(String? s) {
     if (s == null || s.isEmpty) return null;
     final p = s.split('/');
@@ -74,10 +71,8 @@ class _PlanningScreenState extends State<PlanningScreen> {
         Prise(date: date, medicament: m.nom, statut: PriseStatus.reussie),
       );
     }
-    // Pas de setState : ListenableBuilder se met à jour via PriseStore
   }
 
-  /// Les 7 jours de la semaine (Lundi → Dimanche)
   List<DateTime> get _semaine {
     final n = DateTime.now();
     final lundi = DateTime(
@@ -88,7 +83,6 @@ class _PlanningScreenState extends State<PlanningScreen> {
     return List.generate(7, (i) => lundi.add(Duration(days: i)));
   }
 
-  /// Est-ce que le traitement est actif le jour choisi ?
   bool _actifCeJour(MedicamentItem m) {
     final debut = _parse(m.dateDebut);
     final fin = _parse(m.dateFin);
@@ -151,7 +145,6 @@ class _PlanningScreenState extends State<PlanningScreen> {
     if (mounted) setState(() {});
   }
 
-  // ---------- Build ----------
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -173,7 +166,6 @@ class _PlanningScreenState extends State<PlanningScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // En-tête
                   Row(
                     children: [
                       InkWell(
@@ -200,11 +192,9 @@ class _PlanningScreenState extends State<PlanningScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // Semaine
                   _semaineCard(),
                   const SizedBox(height: 18),
 
-                  // Traitements du jour
                   Expanded(
                     child: meds.isEmpty
                         ? Center(
@@ -225,7 +215,6 @@ class _PlanningScreenState extends State<PlanningScreen> {
 
                   const SizedBox(height: 12),
 
-                  // Bouton
                   SizedBox(
                     width: double.infinity,
                     height: 52,
@@ -257,7 +246,6 @@ class _PlanningScreenState extends State<PlanningScreen> {
     );
   }
 
-  // ---------- Carte de la semaine ----------
   Widget _semaineCard() {
     final jours = _semaine;
     return Container(
@@ -308,11 +296,9 @@ class _PlanningScreenState extends State<PlanningScreen> {
     );
   }
 
-  // ---------- Bloc d'un traitement ----------
   Widget _traitementBloc(MedicamentItem m) {
     final heures = _heures(m);
 
-    // La première prise non cochée = la prochaine (cloche)
     final prochaine = heures.indexWhere((h) => !_estPrise(m, h));
 
     return Padding(

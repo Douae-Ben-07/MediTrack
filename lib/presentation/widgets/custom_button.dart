@@ -2,10 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'medicament_card.dart' show kGreenDark;
 
-// ===============================
-// CONTRÔLEUR GLOBAL MODE SENIOR
-// ===============================
-
 class SeniorModeController {
   SeniorModeController._();
 
@@ -15,10 +11,6 @@ class SeniorModeController {
     isSenior.value = value;
   }
 }
-
-// ===============================
-// BOUTON RÉUTILISABLE
-// ===============================
 
 class CustomButton extends StatelessWidget {
   final String label;

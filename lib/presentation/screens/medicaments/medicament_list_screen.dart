@@ -184,7 +184,6 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
         return Scaffold(
           backgroundColor: _background,
 
-          // BOUTON AJOUTER
           floatingActionButton: SizedBox(
             width: senior ? 68 : 56,
             height: senior ? 68 : 56,

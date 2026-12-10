@@ -1,15 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 
-// Couleurs partagées
 const kGreen = Color(0xFF2F8F68);
 const kGreenDark = Color(0xFF1F7A52);
 const kRed = Color(0xFFE5484D);
 const kAmber = Color(0xFFD98A1B);
-
-// ==========================================
-// CARTE D'UN MEDICAMENT
-// ==========================================
 
 class MedicamentCard extends StatelessWidget {
   final String nom;
@@ -140,10 +135,6 @@ class MedicamentCard extends StatelessWidget {
   }
 }
 
-// ==========================================
-// PAGE DETAILS DU MEDICAMENT
-// ==========================================
-
 class MedicamentDetailScreen extends StatelessWidget {
   final String nom;
   final String dosage;
@@ -252,7 +243,6 @@ class MedicamentDetailScreen extends StatelessWidget {
               ),
               const SizedBox(height: 20),
 
-              // INFORMATIONS GENERALES
               Text(
                 'med_general_info'.tr(),
                 style: const TextStyle(
@@ -292,7 +282,6 @@ class MedicamentDetailScreen extends StatelessWidget {
 
               const SizedBox(height: 15),
 
-              // PLANNING DE PRISE
               Text(
                 'med_intake_schedule'.tr(),
                 style: const TextStyle(
@@ -324,7 +313,6 @@ class MedicamentDetailScreen extends StatelessWidget {
 
               const SizedBox(height: 15),
 
-              // DUREE DU TRAITEMENT
               Text(
                 'med_treatment_duration'.tr(),
                 style: const TextStyle(

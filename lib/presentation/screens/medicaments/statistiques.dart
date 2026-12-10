@@ -3,14 +3,12 @@ import 'package:easy_localization/easy_localization.dart';
 
 import '../history/history_screen.dart' show Prise, PriseStatus, PriseStore;
 
-// ───────────────────────── Couleurs ─────────────────────────
 const _kBg = Color(0xFFEAF5EF);
 const _kGreen = Color(0xFF2F8F68);
 const _kGreenDark = Color(0xFF1F7A52);
 const _kTitle = Color(0xFF0F5A3C);
 const _kChip = Color(0xFFE6ECE9);
 
-// Les nuances des barres
 const _kBarColors = [
   Color(0xFF63C5A5),
   Color(0xFFA6EDD3),
@@ -33,7 +31,6 @@ class _Bucket {
   double get taux => total == 0 ? 0 : done / total;
 }
 
-// ───────────────────────── Écran Statistiques ─────────────────────────
 class StatistiquesScreen extends StatefulWidget {
   final List<Prise>? prises;
   final VoidCallback? onBack;
@@ -194,12 +191,10 @@ class _StatistiquesScreenState extends State<StatistiquesScreen> {
 
                   const SizedBox(height: 16),
 
-                  // Taux d'observance
                   _observanceCard(taux, pourcent),
 
                   const SizedBox(height: 16),
 
-                  // Filtres
                   Row(
                     children: [
                       _periodChip('stat_7_days'.tr(), _Periode.sept),
@@ -212,12 +207,10 @@ class _StatistiquesScreenState extends State<StatistiquesScreen> {
 
                   const SizedBox(height: 16),
 
-                  // Graphique
                   _chartCard(buckets),
 
                   const SizedBox(height: 24),
 
-                  // Prises effectuées
                   _prisesCard(done, total),
                 ],
               ),
@@ -228,7 +221,6 @@ class _StatistiquesScreenState extends State<StatistiquesScreen> {
     );
   }
 
-  // ---------- Carte observance ----------
   Widget _observanceCard(double taux, int pourcent) {
     return Container(
       padding: const EdgeInsets.all(14),
@@ -316,7 +308,6 @@ class _StatistiquesScreenState extends State<StatistiquesScreen> {
     );
   }
 
-  // ---------- Filtres de période ----------
   Widget _periodChip(String label, _Periode valeur) {
     final actif = _periode == valeur;
 
@@ -343,7 +334,6 @@ class _StatistiquesScreenState extends State<StatistiquesScreen> {
     );
   }
 
-  // ---------- Graphique en barres ----------
   Widget _chartCard(List<_Bucket> buckets) {
     const hauteurMax = 190.0;
 
@@ -407,7 +397,6 @@ class _StatistiquesScreenState extends State<StatistiquesScreen> {
     );
   }
 
-  // ---------- Carte "Prises effectuées" ----------
   Widget _prisesCard(int done, int total) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),

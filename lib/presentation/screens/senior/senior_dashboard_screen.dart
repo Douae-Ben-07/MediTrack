@@ -3,7 +3,6 @@ import 'package:easy_localization/easy_localization.dart';
 
 import '../../widgets/custom_button.dart';
 
-/// Contrôleur global du Mode Senior
 class SeniorModeController {
   SeniorModeController._();
 
@@ -14,7 +13,6 @@ class SeniorModeController {
   }
 }
 
-/// Modèle UI simple pour le Mode Senior.
 class SeniorMed {
   final String nom;
   final String dosage;

@@ -4,7 +4,6 @@ import 'package:easy_localization/easy_localization.dart';
 import 'medicament_card.dart' show kGreenDark;
 import 'custom_button.dart';
 
-/// Champ de saisie standard avec validation.
 class CustomTextField extends StatefulWidget {
   final TextEditingController? controller;
   final String label;
@@ -96,7 +95,6 @@ class _CustomTextFieldState extends State<CustomTextField> {
   }
 }
 
-/// Validateurs prêts à l'emploi.
 class Validators {
   static String? requis(String? v) =>
       (v == null || v.trim().isEmpty) ? 'validator_required'.tr() : null;
