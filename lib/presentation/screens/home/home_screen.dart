@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 import '../medicaments/add_medicament_screen.dart';
 import '../medicaments/medicament_list_screen.dart';
@@ -6,6 +7,10 @@ import '../../widgets/custom_button.dart';
 import '../history/history_screen.dart';
 import '../medicaments/planing_screen.dart';
 import '../medicaments/statistiques.dart';
+import '../../notification/notification_screen.dart';
+import '../../PDF/rapport_pdf_screen.dart';
+import '../../scanner/scanner_screen.dart';
+import '../../profil/profile_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -45,24 +50,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   bool seniorMode = false;
 
-  // ---------- Navigation ----------
-
   void _push(Widget page) {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
-  }
-
-  void _soon(String what) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('$what : bientôt disponible')));
-  }
-
-  void _run(VoidCallback? cb, String name) {
-    if (cb != null) {
-      cb();
-    } else {
-      _soon(name);
-    }
   }
 
   Future<void> _ouvrirAjouterMedicament() async {
@@ -86,21 +75,18 @@ class _HomeScreenState extends State<HomeScreen> {
     _push(const MedicamentListScreen());
   }
 
-  void _ouvrirHistorique() {
-    if (widget.onHistorique != null) {
-      widget.onHistorique!();
-      return;
-    }
-
-    _push(HistoriqueScreen(onBack: () => Navigator.of(context).pop()));
-  }
-
-  // Ouvrir directement la page Statistiques
   void _ouvrirStatistiques() {
     _push(const StatistiquesScreen());
   }
 
-  // ---------- Build ----------
+  void _ouvrirNotifications() {
+    if (widget.onNotifications != null) {
+      widget.onNotifications!();
+      return;
+    }
+
+    _push(const NotificationsScreen());
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -128,7 +114,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: 8),
 
                     Text(
-                      'Bonjour ${widget.userName}',
+                      'home_greeting'.tr(args: [widget.userName]),
                       style: const TextStyle(
                         fontSize: 19,
                         fontWeight: FontWeight.bold,
@@ -136,9 +122,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
 
-                    const Text(
-                      "Prenez soin de votre santé aujourd'hui",
-                      style: TextStyle(
+                    Text(
+                      'home_health_message'.tr(),
+                      style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
                         color: grey,
@@ -155,13 +141,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
                     const SizedBox(height: 16),
 
-                    const Row(
+                    Row(
                       children: [
-                        Icon(Icons.dashboard, color: green, size: 20),
-                        SizedBox(width: 6),
+                        const Icon(Icons.dashboard, color: green, size: 20),
+                        const SizedBox(width: 6),
                         Text(
-                          'Mes fonctionnalités',
-                          style: TextStyle(
+                          'home_features'.tr(),
+                          style: const TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
                             color: textColor,
@@ -172,14 +158,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
                     const SizedBox(height: 10),
 
-                    // Ligne 1 : Médicaments et Planning
                     Row(
                       children: [
                         Expanded(
                           child: _featureCard(
                             Icons.medication_outlined,
-                            'Médicaments',
-                            'Voir vos traitements',
+                            'home_medicines'.tr(),
+                            'home_view_treatments'.tr(),
                             onTap: _ouvrirMesMedicaments,
                           ),
                         ),
@@ -187,8 +172,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         Expanded(
                           child: _featureCard(
                             Icons.calendar_month,
-                            'Mon planning',
-                            'Horaire des prises',
+                            'home_planning'.tr(),
+                            'home_dose_schedule'.tr(),
                             onTap: _ouvrirPlanning,
                           ),
                         ),
@@ -197,23 +182,22 @@ class _HomeScreenState extends State<HomeScreen> {
 
                     const SizedBox(height: 10),
 
-                    // Ligne 2 : QR Code et Statistiques
                     Row(
                       children: [
                         Expanded(
                           child: _featureCard(
                             Icons.qr_code_scanner,
-                            'QR Code',
-                            'Scanner un médicament',
-                            onTap: () => _run(widget.onQrCode, 'Scanner'),
+                            'home_qr_code'.tr(),
+                            'home_scan_medicine'.tr(),
+                            onTap: () => _push(const ScannerScreen()),
                           ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: _featureCard(
                             Icons.bar_chart,
-                            'Statistiques',
-                            'Suivi des prises',
+                            'home_statistics'.tr(),
+                            'home_dose_tracking'.tr(),
                             onTap: _ouvrirStatistiques,
                           ),
                         ),
@@ -222,17 +206,17 @@ class _HomeScreenState extends State<HomeScreen> {
 
                     const SizedBox(height: 10),
 
-                    // Ligne 3 : Rapport PDF et Mode Senior
                     Row(
                       children: [
                         Expanded(
                           child: _featureCard(
                             Icons.picture_as_pdf,
-                            'Rapport PDF',
-                            'Générer un rapport',
+                            'home_pdf_report'.tr(),
+                            'home_generate_report'.tr(),
                             iconColor: Colors.red,
-                            onTap: () =>
-                                _run(widget.onRapportPdf, 'Rapport PDF'),
+                            onTap: () {
+                              _push(const RapportPdfScreen());
+                            },
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -247,7 +231,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-
             bottomNavigationBar: _bottomNav(),
           ),
         );
@@ -255,13 +238,11 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // ---------- Header ----------
-
   Widget _header() {
     return Row(
       children: [
         Image.asset(
-          'assets/images/login.png',
+          'assets/images/logins.png',
           width: 56,
           height: 56,
           errorBuilder: (_, __, ___) => Container(
@@ -288,44 +269,18 @@ class _HomeScreenState extends State<HomeScreen> {
 
         const Spacer(),
 
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            IconButton(
-              tooltip: 'Notifications',
-              onPressed: () => _run(widget.onNotifications, 'Notifications'),
-              icon: const Icon(
-                Icons.notifications_none,
-                color: textColor,
-                size: 30,
-              ),
-            ),
-
-            Positioned(
-              right: 6,
-              top: 6,
-              child: Container(
-                width: 17,
-                height: 17,
-                decoration: const BoxDecoration(
-                  color: Colors.red,
-                  shape: BoxShape.circle,
-                ),
-                child: const Center(
-                  child: Text(
-                    '2',
-                    style: TextStyle(color: Colors.white, fontSize: 10),
-                  ),
-                ),
-              ),
-            ),
-          ],
+        IconButton(
+          tooltip: 'notifications'.tr(),
+          onPressed: _ouvrirNotifications,
+          icon: const Icon(
+            Icons.notifications_none,
+            color: textColor,
+            size: 30,
+          ),
         ),
       ],
     );
   }
-
-  // ---------- Prochaine prise ----------
 
   Widget _prochainePriseCard() {
     return AnimatedBuilder(
@@ -336,16 +291,18 @@ class _HomeScreenState extends State<HomeScreen> {
         final MedicamentItem? first = items.isEmpty ? null : items.first;
 
         final String nom = first == null
-            ? 'Aucun médicament'
+            ? 'home_no_medicine'.tr()
             : (first.dosage.isEmpty
                   ? first.nom
                   : '${first.nom} ${first.dosage}');
 
         final String detail = first == null
-            ? 'Ajoutez votre premier traitement'
+            ? 'home_add_first_treatment'.tr()
             : (first.prochainePrise == null
-                  ? 'Aucune prise programmée'
-                  : "Aujourd'hui – ${first.prochainePrise}");
+                  ? 'home_no_scheduled_dose'.tr()
+                  : 'home_today_dose'.tr(
+                      args: [first.prochainePrise.toString()],
+                    ));
 
         final bool aPrendre = first?.prochainePrise != null;
 
@@ -369,9 +326,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Prochaine prise',
-                      style: TextStyle(
+                    Text(
+                      'home_next_dose'.tr(),
+                      style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
                         color: textColor,
@@ -409,9 +366,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     color: const Color(0xFFDDF3EA),
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  child: const Text(
-                    'À Prendre',
-                    style: TextStyle(color: green, fontSize: 10),
+                  child: Text(
+                    'home_to_take'.tr(),
+                    style: const TextStyle(color: green, fontSize: 10),
                   ),
                 ),
             ],
@@ -421,8 +378,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // ---------- Ajouter médicament ----------
-
   Widget _ajouterButton() {
     return Material(
       color: darkGreen,
@@ -430,18 +385,23 @@ class _HomeScreenState extends State<HomeScreen> {
       child: InkWell(
         borderRadius: BorderRadius.circular(11),
         onTap: _ouvrirAjouterMedicament,
-        child: const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Row(
             children: [
-              Icon(Icons.arrow_forward_ios, size: 16, color: Colors.white),
+              const Icon(
+                Icons.arrow_forward_ios,
+                size: 16,
+                color: Colors.white,
+              ),
 
               Expanded(
                 child: Column(
                   children: [
                     Text(
-                      'Ajouter un médicament',
-                      style: TextStyle(
+                      'home_add_medicine'.tr(),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
@@ -449,8 +409,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
 
                     Text(
-                      'Ajouter un nouveau traitement',
-                      style: TextStyle(
+                      'home_add_new_treatment'.tr(),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
@@ -460,15 +421,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
 
-              Icon(Icons.add_circle_outline, size: 24, color: Colors.white),
+              const Icon(
+                Icons.add_circle_outline,
+                size: 24,
+                color: Colors.white,
+              ),
             ],
           ),
         ),
       ),
     );
   }
-
-  // ---------- Rapport de suivi ----------
 
   Widget _rapportSuivi() {
     return ListenableBuilder(
@@ -488,9 +451,9 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              const Text(
-                'Rapport de suivi',
-                style: TextStyle(
+              Text(
+                'home_tracking_report'.tr(),
+                style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
                   color: textColor,
@@ -534,9 +497,12 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
 
-                        const Text(
-                          'Taux de prise effective',
-                          style: TextStyle(fontSize: 10, color: textColor),
+                        Text(
+                          'home_effective_dose_rate'.tr(),
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: textColor,
+                          ),
                         ),
 
                         const SizedBox(height: 7),
@@ -556,7 +522,12 @@ class _HomeScreenState extends State<HomeScreen> {
                         const SizedBox(height: 4),
 
                         Text(
-                          '${store.nbReussies} / ${store.nbTotal} prises',
+                          'home_doses_count'.tr(
+                            args: [
+                              store.nbReussies.toString(),
+                              store.nbTotal.toString(),
+                            ],
+                          ),
                           style: const TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.bold,
@@ -575,76 +546,122 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // ---------- Barre de navigation ----------
-
   Widget _bottomNav() {
-    final double bas = (MediaQuery.of(context).viewPadding.bottom - 10)
-        .clamp(0.0, 100.0)
-        .toDouble();
-
     return Container(
-      margin: EdgeInsets.fromLTRB(8, 0, 8, bas),
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+      height: 38,
+      padding: const EdgeInsets.symmetric(horizontal: 3),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         children: [
-          _navItem(Icons.home_outlined, 'Accueil', selected: true),
           _navItem(
-            Icons.medication_outlined,
-            'Médicament',
-            onTap: _ouvrirMesMedicaments,
+            icon: Icons.home_outlined,
+            label: 'home'.tr(),
+            index: 0,
+            currentIndex: 0,
           ),
           _navItem(
-            Icons.calendar_month_outlined,
-            'Historique',
-            onTap: _ouvrirHistorique,
+            icon: Icons.medication_outlined,
+            label: 'medication'.tr(),
+            index: 1,
+            currentIndex: 0,
           ),
           _navItem(
-            Icons.person_outline,
-            'Profil',
-            onTap: () => _run(widget.onProfil, 'Profil'),
+            icon: Icons.calendar_month_outlined,
+            label: 'history'.tr(),
+            index: 2,
+            currentIndex: 0,
+          ),
+          _navItem(
+            icon: Icons.person_outline,
+            label: 'profile'.tr(),
+            index: 3,
+            currentIndex: 0,
           ),
         ],
       ),
     );
   }
 
-  Widget _navItem(
-    IconData icon,
-    String label, {
-    bool selected = false,
-    VoidCallback? onTap,
+  Widget _navItem({
+    required IconData icon,
+    required String label,
+    required int index,
+    required int currentIndex,
   }) {
+    final selected = index == currentIndex;
+
     return Expanded(
       child: InkWell(
-        onTap: onTap,
+        onTap: () {
+          if (selected) return;
+
+          Navigator.of(context).popUntil((route) => route.isFirst);
+
+          switch (index) {
+            case 1:
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const MedicamentListScreen()),
+              );
+              break;
+
+            case 2:
+              Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => HistoriqueScreen()));
+              break;
+
+            case 3:
+              Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const ProfileScreen()));
+              break;
+          }
+        },
+        borderRadius: BorderRadius.circular(10),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: green, size: 22),
+            Icon(
+              icon,
+              size: 14,
+              color: selected
+                  ? const Color(0xFF1F7A52)
+                  : const Color(0xFF8C9691),
+            ),
+
+            const SizedBox(height: 1),
 
             Text(
               label,
-              style: const TextStyle(fontSize: 10, color: Colors.black),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 7.5,
+                color: selected
+                    ? const Color(0xFF1F7A52)
+                    : const Color(0xFF8C9691),
+                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+              ),
             ),
 
             const SizedBox(height: 2),
 
             Container(
+              width: 20,
               height: 2,
-              width: 26,
-              color: selected ? green : Colors.transparent,
+              decoration: BoxDecoration(
+                color: selected ? const Color(0xFF1F7A52) : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
           ],
         ),
       ),
     );
   }
-
-  // ---------- Cartes fonctionnalités ----------
 
   Widget _featureCard(
     IconData icon,
@@ -708,8 +725,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // ---------- Mode Senior ----------
-
   Widget _seniorCard() {
     return Container(
       padding: const EdgeInsets.all(12),
@@ -724,10 +739,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
           const SizedBox(width: 8),
 
-          const Expanded(
+          Expanded(
             child: Text(
-              'Mode Senior',
-              style: TextStyle(
+              'senior_mode'.tr(),
+              style: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.bold,
                 color: textColor,
@@ -745,7 +760,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   seniorMode = value;
                 });
 
-                SeniorModeController.setSeniorMode(value);
+                SeniorModeController.activer(value);
                 widget.onSeniorChanged?.call(value);
               },
             ),
