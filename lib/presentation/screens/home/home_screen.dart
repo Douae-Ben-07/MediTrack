@@ -50,12 +50,19 @@ class _HomeScreenState extends State<HomeScreen> {
 
   bool seniorMode = false;
 
+  @override
+  void initState() {
+    super.initState();
+    MedicamentStore.instance.load();
+    PriseStore.instance.load();
+  }
+
   void _push(Widget page) {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
   }
 
   Future<void> _ouvrirAjouterMedicament() async {
-    final result = await Navigator.push<Map<String, String>>(
+    final result = await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const AddMedicamentScreen()),
     );

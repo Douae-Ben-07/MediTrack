@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../home/home_screen.dart';
+import '../medicaments/add_medicament_screen.dart';
+import '../history/history_screen.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -34,15 +36,13 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-
   void _snack(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
- 
-  void _login() {
+  Future<void> _login() async {
     final id = usernameController.text.trim();
     final pass = passwordController.text;
 
@@ -51,12 +51,23 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    final user = AuthStore.instance.login(id, pass);
+    final user = await AuthStore.instance.login(id, pass);
+
+    if (!mounted) return;
 
     if (user == null) {
       _snack('Identifiants incorrects. Créez un compte si besoin.');
       return;
     }
+
+    try {
+      await MedicamentStore.instance.load(force: true);
+      await PriseStore.instance.load(force: true);
+    } catch (_) {
+      // Ne bloque pas la connexion si le rechargement local échoue
+    }
+
+    if (!mounted) return;
 
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => HomeScreen(userName: user.prenom)),
@@ -103,7 +114,6 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: const SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
@@ -139,7 +149,6 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
 
-      
             Positioned(
               top: MediaQuery.of(context).padding.top + 20,
               right: 0,
@@ -153,18 +162,15 @@ class _LoginScreenState extends State<LoginScreen> {
                       constraints: BoxConstraints(
                         minHeight: constraints.maxHeight,
                       ),
-
                       child: IntrinsicHeight(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,
                             vertical: 15,
                           ),
-
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.start,
                             crossAxisAlignment: CrossAxisAlignment.start,
-
                             children: [
                               const SizedBox(height: 50),
                               Center(
@@ -176,7 +182,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                       height: 70,
                                     ),
                                     const SizedBox(height: 0),
-
                                     Text(
                                       'MediTrack',
                                       style: GoogleFonts.manrope(
@@ -190,9 +195,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                         ),
                                       ),
                                     ),
-
                                     const SizedBox(height: 0),
-
                                     Text(
                                       'Prenez soin de votre santé,\nintelligemment',
                                       textAlign: TextAlign.center,
@@ -210,10 +213,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ],
                                 ),
                               ),
-
                               const SizedBox(height: 35),
-
-                           
                               Row(
                                 children: [
                                   Text(
@@ -226,9 +226,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ),
                                 ],
                               ),
-
                               const SizedBox(height: 0),
-
                               Text(
                                 'Connectez-vous pour gérer vos traitements\n'
                                 'et ne plus oublier vos médicaments',
@@ -238,35 +236,25 @@ class _LoginScreenState extends State<LoginScreen> {
                                   color: const Color.fromARGB(255, 3, 4, 4),
                                 ),
                               ),
-
                               const SizedBox(height: 28),
-
-                        
                               _buildField(
                                 controller: usernameController,
                                 hint: 'Nom d’utilisateur ou e-mail',
                                 icon: Icons.person,
                               ),
-
                               const SizedBox(height: 10),
-
-
                               TextField(
                                 controller: passwordController,
                                 obscureText: hidePassword,
                                 onSubmitted: (_) => _login(),
-
                                 decoration: InputDecoration(
                                   hintText: 'Mot de passe',
-
                                   hintStyle: GoogleFonts.inter(fontSize: 14),
-
                                   prefixIcon: const Icon(
                                     Icons.lock_outline,
                                     size: 20,
                                     color: Colors.black,
                                   ),
-
                                   suffixIcon: IconButton(
                                     icon: Icon(
                                       hidePassword
@@ -275,14 +263,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                       size: 19,
                                       color: Colors.black,
                                     ),
-
                                     onPressed: () {
                                       setState(() {
                                         hidePassword = !hidePassword;
                                       });
                                     },
                                   ),
-
                                   filled: true,
                                   fillColor: const Color.fromARGB(
                                     255,
@@ -290,21 +276,16 @@ class _LoginScreenState extends State<LoginScreen> {
                                     241,
                                     240,
                                   ),
-
                                   contentPadding: const EdgeInsets.symmetric(
                                     vertical: 13,
                                   ),
-
                                   border: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(15),
                                     borderSide: BorderSide.none,
                                   ),
                                 ),
                               ),
-
                               const SizedBox(height: 1),
-
-                             
                               Row(
                                 children: [
                                   Checkbox(
@@ -315,7 +296,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                       159,
                                       126,
                                     ),
-
                                     onChanged: (value) {
                                       setState(() {
                                         rememberMe = value ?? false;

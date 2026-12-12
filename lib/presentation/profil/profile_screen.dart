@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 
+import '../screens/auth/login_screen.dart';
 import '../screens/auth/register_screen.dart' show AuthStore, AppUser;
+import '../screens/medicaments/add_medicament_screen.dart';
 import '../screens/medicaments/medicament_list_screen.dart';
 import '../screens/history/history_screen.dart';
 
@@ -277,10 +279,21 @@ class ProfileScreen extends StatelessWidget {
             child: Text('cancel'.tr()),
           ),
           TextButton(
-            onPressed: () {
-              AuthStore.instance.logout();
+            onPressed: () async {
+              await AuthStore.instance.logout();
+              try {
+                await MedicamentStore.instance.load(force: true);
+                await PriseStore.instance.load(force: true);
+              } catch (_) {}
+              if (dialogContext.mounted) {
               Navigator.pop(dialogContext);
-              Navigator.of(context).popUntil((route) => route.isFirst);
+              }
+              if (context.mounted) {
+                Navigator.of(context).pushAndRemoveUntil(
+                  MaterialPageRoute(builder: (_) => const LoginScreen()),
+                  (route) => false,
+                );
+              }
             },
             child: Text(
               'logout'.tr(),
@@ -422,20 +435,22 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
     if (nameController.text.trim().isEmpty ||
         emailController.text.trim().isEmpty) {
       _message('profile_fill_name_email'.tr());
       return;
     }
 
-    final error = AuthStore.instance.updateCurrentUser(
+    final error = await AuthStore.instance.updateCurrentUser(
       nom: nameController.text,
       email: emailController.text,
       telephone: phoneController.text.trim(),
       contactNom: emergencyNameController.text.trim(),
       contactTel: emergencyPhoneController.text.trim(),
     );
+
+    if (!mounted) return;
 
     if (error != null) {
       _message(
@@ -518,17 +533,19 @@ class _EmergencyContactScreenState extends State<EmergencyContactScreen> {
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
     if (contactPhoneController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('enter_emergency_number'.tr())));
       return;
     }
 
-    AuthStore.instance.updateCurrentUser(
+    await AuthStore.instance.updateCurrentUser(
       contactNom: contactNameController.text.trim(),
       contactTel: contactPhoneController.text.trim(),
     );
+
+    if (!mounted) return;
 
     Navigator.pop(context);
   }

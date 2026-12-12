@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class AppUser {
   AppUser({
@@ -27,36 +30,110 @@ class AppUser {
     final parts = nom.trim().split(RegExp(r'\s+'));
     return parts.isEmpty || parts.first.isEmpty ? nom : parts.first;
   }
+
+  Map<String, dynamic> toJson() => {
+    'nom': nom,
+    'email': email,
+    'password': password,
+    'telephone': telephone,
+    'contactNom': contactNom,
+    'contactTel': contactTel,
+    'rappels': rappels,
+    'alertesStock': alertesStock,
+  };
+
+  factory AppUser.fromJson(Map<String, dynamic> json) => AppUser(
+    nom: (json['nom'] ?? '').toString(),
+    email: (json['email'] ?? '').toString(),
+    password: (json['password'] ?? '').toString(),
+    telephone: (json['telephone'] ?? '').toString(),
+    contactNom: (json['contactNom'] ?? '').toString(),
+    contactTel: (json['contactTel'] ?? '').toString(),
+    rappels: json['rappels'] is bool ? json['rappels'] as bool : true,
+    alertesStock:
+        json['alertesStock'] is bool ? json['alertesStock'] as bool : true,
+  );
 }
 
 class AuthStore extends ChangeNotifier {
   AuthStore._();
   static final AuthStore instance = AuthStore._();
 
+  static const String _usersKey = 'meditrack_users_v1';
+  static const String _currentUserEmailKey = 'meditrack_current_user_email_v1';
+
   final List<AppUser> _users = [];
+  bool _loaded = false;
 
   AppUser? currentUser;
 
-  bool register({
+  Future<void> init() async {
+    if (_loaded) return;
+    final prefs = await SharedPreferences.getInstance();
+
+    final rawUsers = prefs.getStringList(_usersKey) ?? [];
+    _users
+      ..clear()
+      ..addAll(
+        rawUsers.map((item) {
+          final map = jsonDecode(item) as Map<String, dynamic>;
+          return AppUser.fromJson(map);
+        }),
+      );
+
+    final savedEmail = prefs.getString(_currentUserEmailKey);
+    if (savedEmail != null && savedEmail.isNotEmpty) {
+      for (final u in _users) {
+        if (u.email.toLowerCase() == savedEmail.toLowerCase()) {
+          currentUser = u;
+          break;
+        }
+      }
+    }
+
+    _loaded = true;
+    notifyListeners();
+  }
+
+  Future<void> _persist(SharedPreferences prefs) async {
+    final encoded = _users.map((u) => jsonEncode(u.toJson())).toList();
+    await prefs.setStringList(_usersKey, encoded);
+
+    if (currentUser != null) {
+      await prefs.setString(_currentUserEmailKey, currentUser!.email);
+    } else {
+      await prefs.remove(_currentUserEmailKey);
+    }
+  }
+
+  Future<bool> register({
     required String nom,
     required String email,
     required String password,
-  }) {
+  }) async {
+    await init();
     final mail = email.trim().toLowerCase();
     final exists = _users.any((u) => u.email.toLowerCase() == mail);
     if (exists) return false;
 
     _users.add(AppUser(nom: nom.trim(), email: mail, password: password));
+
+    final prefs = await SharedPreferences.getInstance();
+    await _persist(prefs);
+    notifyListeners();
     return true;
   }
 
-  AppUser? login(String identifiant, String password) {
+  Future<AppUser?> login(String identifiant, String password) async {
+    await init();
     final id = identifiant.trim().toLowerCase();
 
     for (final u in _users) {
       final match = u.email.toLowerCase() == id || u.nom.toLowerCase() == id;
       if (match && u.password == password) {
         currentUser = u;
+        final prefs = await SharedPreferences.getInstance();
+        await _persist(prefs);
         notifyListeners();
         return u;
       }
@@ -64,14 +141,16 @@ class AuthStore extends ChangeNotifier {
     return null;
   }
 
-  void logout() {
+  Future<void> logout() async {
     currentUser = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_currentUserEmailKey);
     notifyListeners();
   }
 
   /// Met à jour le profil de l'utilisateur connecté.
   /// Retourne null si OK, sinon la clé du message d'erreur (traduite par context.tr).
-  String? updateCurrentUser({
+  Future<String?> updateCurrentUser({
     String? nom,
     String? email,
     String? telephone,
@@ -79,7 +158,8 @@ class AuthStore extends ChangeNotifier {
     String? contactTel,
     bool? rappels,
     bool? alertesStock,
-  }) {
+  }) async {
+    await init();
     final u = currentUser;
     if (u == null) return 'not_logged_in';
 
@@ -97,6 +177,8 @@ class AuthStore extends ChangeNotifier {
     if (rappels != null) u.rappels = rappels;
     if (alertesStock != null) u.alertesStock = alertesStock;
 
+    final prefs = await SharedPreferences.getInstance();
+    await _persist(prefs);
     notifyListeners();
     return null;
   }
@@ -192,7 +274,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void createAccount() {
+  Future<void> createAccount() async {
     final name = nameController.text.trim();
     final email = emailController.text.trim();
     final pass = passwordController.text;
@@ -218,11 +300,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return;
     }
 
-    final ok = AuthStore.instance.register(
+    final ok = await AuthStore.instance.register(
       nom: name,
       email: email,
       password: pass,
     );
+
+    if (!mounted) return;
 
     if (!ok) {
       _snack('Un compte existe déjà avec cet e-mail');

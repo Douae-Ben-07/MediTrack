@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:sqflite/sqflite.dart';
 
+import '../../../data/database_helper.dart';
+import '../../notification/notification_screen.dart';
 import '../../widgets/custom_button.dart' show SeniorModeController;
 import '../medicaments/medicament_list_screen.dart';
 import '../../profil/profile_screen.dart';
@@ -38,6 +41,14 @@ class HistoriqueScreen extends StatefulWidget {
 
 class _HistoriqueScreenState extends State<HistoriqueScreen> {
   PriseStatus? _filtre;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.prises == null) {
+      PriseStore.instance.load();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -406,6 +417,7 @@ class PriseStore extends ChangeNotifier {
   static final PriseStore instance = PriseStore._();
 
   final List<Prise> _prises = [];
+  bool _loaded = false;
 
   List<Prise> get prises => List.unmodifiable(_prises);
 
@@ -417,6 +429,67 @@ class PriseStore extends ChangeNotifier {
   int get tauxObservance =>
       _prises.isEmpty ? 0 : (nbReussies * 100 / _prises.length).round();
 
+  Future<int> _resolveUserId(Database db) async {
+    final users = await db.query('users', orderBy: 'id ASC', limit: 1);
+    if (users.isNotEmpty && users.first['id'] != null) {
+      return users.first['id'] as int;
+    }
+    return 1;
+  }
+
+  PriseStatus _mapStatut(String raw) {
+    final s = raw.toUpperCase();
+    if (s == 'OUBLIE' || s == 'OUBLIEE' || s == 'MISSED') {
+      return PriseStatus.oubliee;
+    }
+    if (s == 'RETARD' || s == 'EN_RETARD' || s == 'LATE') {
+      return PriseStatus.enRetard;
+    }
+    return PriseStatus.reussie;
+  }
+
+  String _toDbStatut(PriseStatus status) {
+    switch (status) {
+      case PriseStatus.reussie:
+        return 'PRIS';
+      case PriseStatus.oubliee:
+        return 'OUBLIE';
+      case PriseStatus.enRetard:
+        return 'RETARD';
+    }
+  }
+
+  Future<void> load({bool force = false}) async {
+    if (_loaded && !force) return;
+
+    try {
+      final dbHelper = DatabaseHelper.instance;
+      final db = await dbHelper.database;
+      final userId = await _resolveUserId(db);
+      final rows = await dbHelper.getHistoriqueCompletByUser(userId);
+
+      final List<Prise> loaded = [];
+      for (final row in rows) {
+        final dt = DateTime.tryParse('${row['date_heure'] ?? ''}');
+        if (dt == null) continue;
+        final medNom = '${row['medicament_nom'] ?? 'Médicament'}';
+        final dosage = '${row['dosage'] ?? ''}';
+        final label = dosage.isEmpty ? medNom : '$medNom ($dosage)';
+        final statut = _mapStatut('${row['statut'] ?? 'PRIS'}');
+
+        loaded.add(Prise(date: dt.toLocal(), medicament: label, statut: statut));
+      }
+
+      _prises
+        ..clear()
+        ..addAll(loaded);
+      _loaded = true;
+      notifyListeners();
+    } catch (_) {
+      // Y-b-q-a _prises li f-la mémoire ila kan chi mouchkil f-l-q-r-a-y-a
+    }
+  }
+
   bool estPrise(String medicament, DateTime date) {
     return _prises.any(
       (p) =>
@@ -426,13 +499,54 @@ class PriseStore extends ChangeNotifier {
     );
   }
 
-  void ajouter(Prise prise) {
+  Future<void> ajouter(Prise prise, {int? traitementId}) async {
     _prises.removeWhere(
       (p) => p.medicament == prise.medicament && p.date == prise.date,
     );
-
     _prises.add(prise);
     notifyListeners();
+
+    if (prise.statut == PriseStatus.reussie) {
+      NotificationInboxStore.instance.add(
+        type: NotificationType.priseEffectuee,
+        title: 'Prise effectuée',
+        message: 'Vous avez pris ${prise.medicament}.',
+      );
+    }
+
+    try {
+      final dbHelper = DatabaseHelper.instance;
+      final db = await dbHelper.database;
+      final userId = await _resolveUserId(db);
+
+      int? resolvedTraitId = traitementId;
+      if (resolvedTraitId == null) {
+        final meds = await dbHelper.getMedicamentsByUser(userId);
+        for (final m in meds) {
+          final nom = '${m['nom'] ?? ''}';
+          if (nom.isNotEmpty && prise.medicament.contains(nom)) {
+            final medId = m['id'] as int?;
+            if (medId != null) {
+              final ts = await dbHelper.getTraitementsByMedicament(medId);
+              if (ts.isNotEmpty && ts.first['id'] != null) {
+                resolvedTraitId = ts.first['id'] as int;
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      if (resolvedTraitId != null) {
+        await db.insert('historique_prises', {
+          'traitement_id': resolvedTraitId,
+          'date_heure': prise.date.toIso8601String(),
+          'statut': _toDbStatut(prise.statut),
+        });
+      }
+    } catch (_) {
+      // Ma y-b-l-o-k-i-ch l-UI ila table smiytha m-b-d-l-a
+    }
   }
 
   void supprimer(DateTime date, String medicament) {

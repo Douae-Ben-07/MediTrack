@@ -1,11 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:sqflite/sqflite.dart';
 
+import '../../../data/database_helper.dart';
+import 'package:meditrack/services/notification_service.dart';
 import '../../widgets/custom_button.dart';
+import '../auth/register_screen.dart' show AuthStore;
+import '../../../presentation/notification/notification_screen.dart'
+    show NotificationInboxStore, NotificationType;
 
 class MedicamentItem {
   const MedicamentItem({
+    this.id,
     required this.nom,
     required this.dosage,
     required this.forme,
@@ -19,6 +26,7 @@ class MedicamentItem {
     this.contact,
   });
 
+  final int? id;
   final String nom;
   final String dosage;
   final String forme;
@@ -63,7 +71,12 @@ class MedicamentItem {
         .where((h) => h.isNotEmpty)
         .toList();
 
+    final debut = (d['dateDebut'] ?? '').trim();
+    final fin = (d['dateFin'] ?? '').trim();
+    final phone = (d['contact'] ?? '').trim();
+
     return MedicamentItem(
+      id: int.tryParse(d['id'] ?? ''),
       nom: d['nom'] ?? '',
       dosage: d['dosage'] ?? '',
       forme: d['forme'] ?? '',
@@ -72,9 +85,35 @@ class MedicamentItem {
       prochainePrise: heure.isEmpty ? null : heure,
       frequence: int.tryParse(d['frequence'] ?? '') ?? 1,
       heuresPrise: heures,
-      dateDebut: d['dateDebut'],
-      dateFin: d['dateFin'],
-      contact: d['contact'],
+      dateDebut: debut.isEmpty ? null : debut,
+      dateFin: fin.isEmpty ? null : fin,
+      contact: phone.isEmpty ? null : phone,
+    );
+  }
+
+  factory MedicamentItem.fromDb(
+    Map<String, Object?> row, {
+    List<String> heures = const [],
+    String frequenceText = '1',
+  }) {
+    final freqInt = int.tryParse(frequenceText.split('x').first.trim()) ?? 1;
+    final debut = (row['date_debut'] ?? '').toString().trim();
+    final fin = (row['date_fin'] ?? '').toString().trim();
+    final phone = (row['contact_urgence'] ?? '').toString().trim();
+
+    return MedicamentItem(
+      id: row['id'] as int?,
+      nom: (row['nom'] ?? '').toString(),
+      dosage: (row['dosage'] ?? '').toString(),
+      forme: (row['forme'] ?? '').toString(),
+      stock: (row['stock_actuel'] as int?) ?? 0,
+      seuil: (row['stock_seuil'] as int?) ?? 0,
+      prochainePrise: heures.isEmpty ? null : heures.first,
+      frequence: freqInt,
+      heuresPrise: heures,
+      dateDebut: debut.isEmpty ? null : debut,
+      dateFin: fin.isEmpty ? null : fin,
+      contact: phone.isEmpty ? null : phone,
     );
   }
 }
@@ -85,6 +124,7 @@ class MedicamentStore extends ChangeNotifier {
   static final MedicamentStore instance = MedicamentStore._();
 
   final List<MedicamentItem> _items = [];
+  bool _loaded = false;
 
   List<MedicamentItem> get items => List.unmodifiable(_items);
 
@@ -92,9 +132,167 @@ class MedicamentStore extends ChangeNotifier {
 
   List<MedicamentItem> get termines => _items.where((m) => m.termine).toList();
 
-  void add(MedicamentItem item) {
-    _items.add(item);
+  Future<int> resolveActiveUserId([Database? existingDb]) async {
+    final db = existingDb ?? await DatabaseHelper.instance.database;
+    final currentEmail = AuthStore.instance.currentUser?.email.trim() ?? '';
+
+    if (currentEmail.isNotEmpty) {
+      final matched = await db.query(
+        'users',
+        where: 'LOWER(username) = LOWER(?)',
+        whereArgs: [currentEmail],
+        limit: 1,
+      );
+      if (matched.isNotEmpty && matched.first['id'] != null) {
+        return matched.first['id'] as int;
+      }
+      final currentUser = AuthStore.instance.currentUser!;
+      return await db.insert('users', {
+        'username': currentUser.email,
+        'password': currentUser.password,
+        'nom_complet': currentUser.nom,
+      });
+    }
+
+    final users = await db.query('users', orderBy: 'id DESC', limit: 1);
+    if (users.isNotEmpty && users.first['id'] != null) {
+      return users.first['id'] as int;
+    }
+
+    return await db.insert('users', {
+      'username': 'meditrack_user',
+      'password': 'password123',
+      'nom_complet': 'Utilisateur MediTrack',
+    });
+  }
+
+  void clearMemory() {
+    _items.clear();
+    _loaded = false;
     notifyListeners();
+  }
+
+  Future<void> load({bool force = false}) async {
+    if (_loaded && !force) return;
+
+    final db = await DatabaseHelper.instance.database;
+    final userId = await resolveActiveUserId(db);
+
+    final rows = await DatabaseHelper.instance.getMedicamentsByUser(userId);
+
+    final List<MedicamentItem> loadedItems = [];
+    for (final row in rows) {
+      final medId = row['id'] as int?;
+      List<String> heures = [];
+      String freqStr = '1';
+
+      if (medId != null) {
+        final traitements = await DatabaseHelper.instance
+            .getTraitementsByMedicament(medId);
+        heures = traitements
+            .map((t) => (t['heure_prise'] ?? '').toString())
+            .where((h) => h.isNotEmpty)
+            .toList();
+        if (traitements.isNotEmpty) {
+          freqStr = (traitements.first['frequence'] ?? '1').toString();
+        }
+      }
+
+      loadedItems.add(
+        MedicamentItem.fromDb(
+          row,
+          heures: heures,
+          frequenceText: freqStr,
+        ),
+      );
+    }
+
+    _items
+      ..clear()
+      ..addAll(loadedItems);
+    _loaded = true;
+    notifyListeners();
+  }
+
+  /// Retourne true si tout est OK, false si le médicament est sauvegardé
+  /// mais que les rappels n'ont pas pu être programmés.
+  Future<bool> add(MedicamentItem item) async {
+    final db = await DatabaseHelper.instance.database;
+    final userId = await resolveActiveUserId(db);
+
+    final medId = await DatabaseHelper.instance.insertMedicament({
+      'user_id': userId,
+      'nom': item.nom,
+      'dosage': item.dosage,
+      'forme': item.forme,
+      'stock_actuel': item.stock,
+      'stock_seuil': item.seuil,
+      'date_debut': item.dateDebut,
+      'date_fin': item.dateFin,
+      'contact_urgence': item.contact,
+    });
+
+    final heures = item.heuresPrise.isNotEmpty
+        ? item.heuresPrise
+        : (item.prochainePrise != null && item.prochainePrise!.isNotEmpty
+              ? [item.prochainePrise!]
+              : ['08:00']);
+
+    final freqLabel = '${item.frequence}x/jour';
+    var remindersOk = true;
+
+    for (int i = 0; i < heures.length; i++) {
+      final h = heures[i];
+      await DatabaseHelper.instance.insertTraitement({
+        'medicament_id': medId,
+        'heure_prise': h,
+        'frequence': freqLabel,
+      });
+
+      try {
+        final parts = h.split(':');
+        if (parts.length == 2) {
+          final hh = int.tryParse(parts[0]) ?? 8;
+          final mm = int.tryParse(parts[1]) ?? 0;
+          final now = DateTime.now();
+          var scheduled = DateTime(now.year, now.month, now.day, hh, mm);
+          if (scheduled.isBefore(now)) {
+            scheduled = scheduled.add(const Duration(days: 1));
+          }
+
+          await NotificationService.scheduleReminder(
+            id_t: (medId * 100) + i,
+            nom: item.nom,
+            dosage: item.dosage,
+            nom_trait: freqLabel,
+            heur_prise: scheduled,
+          );
+        }
+      } catch (e) {
+        remindersOk = false;
+        debugPrint('Erreur programmation rappel: $e');
+      }
+    }
+
+    if (remindersOk) {
+      NotificationInboxStore.instance.add(
+        type: NotificationType.rappel,
+        title: 'Rappel programmé',
+        message: '${item.nom} (${item.dosage}) — ${heures.join(', ')}',
+        time: heures.first,
+      );
+    }
+
+    if (item.stockFaible) {
+      NotificationInboxStore.instance.add(
+        type: NotificationType.stockFaible,
+        title: 'Stock faible',
+        message: '${item.nom}: ${item.stock} restant(s)',
+      );
+    }
+
+    await load(force: true);
+    return remindersOk;
   }
 }
 
@@ -120,7 +318,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
   static const Color _field = Color(0xFFE3E8E5);
   static const Color _textSecondary = Color(0xFF6B7280);
 
-  // Les valeurs restent stables dans les données enregistrées.
   static const List<String> _formes = [
     'Comprimé',
     'Gélule',
@@ -146,6 +343,8 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
 
   DateTime? _dateDebut;
   DateTime? _dateFin;
+
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -183,28 +382,55 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
     return (keys[forme] ?? 'form_other').tr();
   }
 
-  void _submit() {
-    if (!_formKey.currentState!.validate()) return;
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate() || _isSaving) return;
 
-    final heuresSelectionnees = _heures.whereType<String>().toList();
+    setState(() => _isSaving = true);
 
-    final Map<String, String> data = {
-      'nom': _nomCtrl.text.trim(),
-      'dosage': _dosageCtrl.text.trim(),
-      'forme': _forme ?? '',
-      'quantite': _quantiteCtrl.text.trim(),
-      'seuil': _seuilCtrl.text.trim(),
-      'contact': _contactCtrl.text.trim(),
-      'heure': heuresSelectionnees.isEmpty ? '' : heuresSelectionnees.first,
-      'frequence': _frequence.toString(),
-      'heures': heuresSelectionnees.join('|'),
-      'dateDebut': _dateDebut == null ? '' : _formatDate(_dateDebut!),
-      'dateFin': _dateFin == null ? '' : _formatDate(_dateFin!),
-    };
+    try {
+      final heuresSelectionnees = _heures.whereType<String>().toList();
 
-    MedicamentStore.instance.add(MedicamentItem.fromForm(data));
-    widget.onSubmit?.call(data);
-    Navigator.pop(context, data);
+      final Map<String, String> data = {
+        'nom': _nomCtrl.text.trim(),
+        'dosage': _dosageCtrl.text.trim(),
+        'forme': _forme ?? '',
+        'quantite': _quantiteCtrl.text.trim(),
+        'seuil': _seuilCtrl.text.trim(),
+        'contact': _contactCtrl.text.trim(),
+        'heure': heuresSelectionnees.isEmpty ? '' : heuresSelectionnees.first,
+        'frequence': _frequence.toString(),
+        'heures': heuresSelectionnees.join('|'),
+        'dateDebut': _dateDebut == null ? '' : _formatDate(_dateDebut!),
+        'dateFin': _dateFin == null ? '' : _formatDate(_dateFin!),
+      };
+
+      final remindersOk = await MedicamentStore.instance.add(
+        MedicamentItem.fromForm(data),
+      );
+
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      widget.onSubmit?.call(data);
+
+      if (!remindersOk) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              "Médicament ajouté, mais les rappels n'ont pas pu être "
+              "programmés. Vérifiez les autorisations de notification.",
+            ),
+          ),
+        );
+      }
+
+      Navigator.pop(context, data);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erreur ajout médicament : $e')),
+      );
+    }
   }
 
   String? _required(String? v, String label) {
@@ -215,7 +441,8 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
   }
 
   String? _number(String? v, String label) {
-    if (int.tryParse((v ?? '').trim()) == null) {
+    final n = int.tryParse((v ?? '').trim());
+    if (n == null || n < 0) {
       return '$label ${'enter_a_number'.tr()}';
     }
     return null;
@@ -407,6 +634,9 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                             label: 'initial_quantity'.tr(),
                             icon: Icons.inventory_2_outlined,
                             keyboard: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
                             validator: (v) => _number(v, 'quantity_label'.tr()),
                             senior: senior,
                           ),
@@ -416,6 +646,9 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                             label: 'alert_threshold'.tr(),
                             icon: Icons.notifications_none,
                             keyboard: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
                             validator: (v) =>
                                 _number(v, 'threshold_label'.tr()),
                             senior: senior,
@@ -482,7 +715,7 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                     width: double.infinity,
                     height: senior ? 68 : 52,
                     child: ElevatedButton(
-                      onPressed: _submit,
+                      onPressed: _isSaving ? null : _submit,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: _primary,
                         foregroundColor: Colors.white,
@@ -491,13 +724,15 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                           borderRadius: BorderRadius.circular(senior ? 28 : 24),
                         ),
                       ),
-                      child: Text(
-                        'add_button'.tr(),
-                        style: TextStyle(
-                          fontSize: senior ? 22 : 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                      child: _isSaving
+                          ? const CircularProgressIndicator(color: Colors.white)
+                          : Text(
+                              'add_button'.tr(),
+                              style: TextStyle(
+                                fontSize: senior ? 22 : 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                     ),
                   ),
                 ],

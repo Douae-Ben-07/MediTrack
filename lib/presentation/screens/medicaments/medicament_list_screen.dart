@@ -28,6 +28,12 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
 
   String _query = '';
 
+  @override
+  void initState() {
+    super.initState();
+    MedicamentStore.instance.load();
+  }
+
   List<MedicamentItem> _filtrer(List<MedicamentItem> tous) {
     if (_query.isEmpty) return tous;
 
@@ -35,7 +41,7 @@ class _MedicamentListScreenState extends State<MedicamentListScreen> {
   }
 
   Future<void> _ajouterMedicament() async {
-    final data = await Navigator.push<Map<String, String>>(
+    final data = await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const AddMedicamentScreen()),
     );

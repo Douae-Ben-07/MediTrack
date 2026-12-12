@@ -34,6 +34,8 @@ class _PlanningScreenState extends State<PlanningScreen> {
     super.initState();
     final n = DateTime.now();
     _selected = DateTime(n.year, n.month, n.day);
+    MedicamentStore.instance.load();
+    PriseStore.instance.load();
   }
 
   DateTime? _parse(String? s) {
@@ -49,6 +51,10 @@ class _PlanningScreenState extends State<PlanningScreen> {
 
   String _dayKey(DateTime d) => '${d.year}-${d.month}-${d.day}';
 
+  String _labelMedicament(MedicamentItem m) {
+    return m.dosage.trim().isEmpty ? m.nom : '${m.nom} (${m.dosage.trim()})';
+  }
+
   /// Date + heure exacte d'une prise, pour le jour sélectionné
   DateTime _datePrise(String heure) {
     final parts = heure.split(':');
@@ -59,16 +65,20 @@ class _PlanningScreenState extends State<PlanningScreen> {
 
   /// La prise est-elle déjà cochée ? (lu depuis PriseStore)
   bool _estPrise(MedicamentItem m, String heure) {
-    return PriseStore.instance.estPrise(m.nom, _datePrise(heure));
+    final date = _datePrise(heure);
+    return PriseStore.instance.estPrise(_labelMedicament(m), date) ||
+        PriseStore.instance.estPrise(m.nom, date);
   }
 
-  void _basculerPrise(MedicamentItem m, String heure) {
+  Future<void> _basculerPrise(MedicamentItem m, String heure) async {
     final date = _datePrise(heure);
-    if (PriseStore.instance.estPrise(m.nom, date)) {
+    final label = _labelMedicament(m);
+    if (_estPrise(m, heure)) {
+      PriseStore.instance.supprimer(date, label);
       PriseStore.instance.supprimer(date, m.nom);
     } else {
-      PriseStore.instance.ajouter(
-        Prise(date: date, medicament: m.nom, statut: PriseStatus.reussie),
+      await PriseStore.instance.ajouter(
+        Prise(date: date, medicament: label, statut: PriseStatus.reussie),
       );
     }
   }

@@ -69,6 +69,14 @@ class _StatistiquesScreenState extends State<StatistiquesScreen> {
 
   _Periode _periode = _Periode.sept;
 
+  @override
+  void initState() {
+    super.initState();
+    if (widget.prises == null) {
+      PriseStore.instance.load();
+    }
+  }
+
   DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
 
   /// Calcule les barres selon la période choisie

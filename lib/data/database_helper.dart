@@ -8,33 +8,30 @@ class DatabaseHelper {
 
   DatabaseHelper._init();
 
-//get database
-  Future<Database> get database async{
-    if(_database != null) return _database!;
+  Future<Database> get database async {
+    if (_database != null) return _database!;
     _database = await _initDB('meditrack.db');
     return _database!;
   }
 
-//initialiser database
-  Future<Database> _initDB(String filePath) async{
+  Future<Database> _initDB(String filePath) async {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, filePath);
     return await openDatabase(
       path,
-      version: 1,
-      onConfigure: (db) async{
+      version: 2,
+      onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
-      onCreate: _createDB
+      onCreate: _createDB,
+      onUpgrade: _onUpgrade,
+      onOpen: _ensureColumns,
     );
   }
 
-//creation tables
-  Future<void> _createDB(Database db, int version) async{
-    //Activer les cles etrangeres SQLite
+  Future<void> _createDB(Database db, int version) async {
     await db.execute('PRAGMA foreign_keys = ON');
 
-    //Table utilisateurs (authentificaton)
     await db.execute('''
       CREATE TABLE users(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -44,7 +41,6 @@ class DatabaseHelper {
       )
     ''');
 
-    //table des medicaments
     await db.execute('''
       CREATE TABLE medicaments(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -54,11 +50,13 @@ class DatabaseHelper {
         forme TEXT NOT NULL,
         stock_actuel INTEGER NOT NULL,
         stock_seuil INTEGER NOT NULL,
+        date_debut TEXT,
+        date_fin TEXT,
+        contact_urgence TEXT,
         FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
       )
     ''');
 
-    //table des traitements programmés
     await db.execute('''
       CREATE TABLE traitements(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -69,7 +67,6 @@ class DatabaseHelper {
       )
     ''');
 
-    //table d'historique des prises (observance)
     await db.execute('''
       CREATE TABLE prises_log(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -82,49 +79,70 @@ class DatabaseHelper {
     ''');
   }
 
-  //  AUTHENTIFICATION
-  //inscription(register)
-  Future<int> registerUser(String username, String password, {String? nomComplet}) async{
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    await _ensureColumns(db);
+  }
+
+  Future<void> _ensureColumns(Database db) async {
+    final info = await db.rawQuery('PRAGMA table_info(medicaments)');
+    final cols = info.map((r) => (r['name'] ?? '').toString()).toSet();
+
+    if (!cols.contains('date_debut')) {
+      await db.execute('ALTER TABLE medicaments ADD COLUMN date_debut TEXT');
+    }
+    if (!cols.contains('date_fin')) {
+      await db.execute('ALTER TABLE medicaments ADD COLUMN date_fin TEXT');
+    }
+    if (!cols.contains('contact_urgence')) {
+      await db.execute('ALTER TABLE medicaments ADD COLUMN contact_urgence TEXT');
+    }
+  }
+
+  Future<int> registerUser(
+    String username,
+    String password, {
+    String? nomComplet,
+  }) async {
     final db = await instance.database;
     return await db.insert('users', {
       'username': username,
-      'password': password, //hashage simple
-      'nom_complet': nomComplet ?? username
+      'password': password,
+      'nom_complet': nomComplet ?? username,
     });
   }
 
-  //connexion (Login)
-  Future<Map<String, Object?>?> loginUser( String username, String password) async {
+  Future<Map<String, dynamic>?> loginUser(
+    String username,
+    String password,
+  ) async {
     final db = await instance.database;
     final res = await db.query(
       'users',
       where: 'username = ? AND password = ?',
-      whereArgs: [username, password]
+      whereArgs: [username, password],
     );
-    if(res.isNotEmpty){
+    if (res.isNotEmpty) {
       return res.first;
     }
     return null;
   }
 
-  //Medicament & stocks
-  Future<int> insertMedicament(Map<String, dynamic> row) async{
+  Future<int> insertMedicament(Map<String, dynamic> row) async {
     final db = await instance.database;
     return await db.insert('medicaments', row);
   }
 
-  Future<List<Map<String, Object?>>> getMedicamentsByUser(int userId) async {
-  final db = await instance.database;
+  Future<List<Map<String, dynamic>>> getMedicamentsByUser(int userId) async {
+    final db = await instance.database;
+    return await db.query(
+      'medicaments',
+      where: 'user_id = ?',
+      whereArgs: [userId],
+      orderBy: 'id DESC',
+    );
+  }
 
-  return await db.query(
-    'medicaments',
-    where: 'user_id = ?',
-    whereArgs: [userId],
-  );
-}
-
-  //decrementer le stock -1 lors de la validation d'une prise
-  Future<int> decrementStock(int medicamentId) async{
+  Future<int> decrementStock(int medicamentId) async {
     final db = await instance.database;
     return await db.rawUpdate('''
       UPDATE medicaments
@@ -133,118 +151,138 @@ class DatabaseHelper {
     ''', [medicamentId]);
   }
 
-  //Enregistrer une prise validee
-  Future<int> insertPriseLog(int traitementId, String statut, {int tempsRetardMax = 30})async{
+  Future<int> insertPriseLog(
+    int traitementId,
+    String statut, {
+    int tempsRetardMax = 30,
+    DateTime? dateHeure,
+  }) async {
     final db = await instance.database;
     return await db.insert('prises_log', {
       'traitement_id': traitementId,
-      'date_heure': DateTime.now().toIso8601String(),
+      'date_heure': (dateHeure ?? DateTime.now()).toIso8601String(),
       'statut': statut,
-      'temps_retard_max': tempsRetardMax
+      'temps_retard_max': tempsRetardMax,
     });
   }
 
-  //modifier un medicament(nom, dosage, stock..)
-  Future<int> updateMedicament(Map<String, dynamic> row) async{
+  Future<int> updateMedicament(Map<String, dynamic> row) async {
     final db = await instance.database;
     return await db.update(
       'medicaments',
       row,
       where: 'id = ?',
-      whereArgs: [row['id']]
+      whereArgs: [row['id']],
     );
   }
 
-  //Supprimer un medicament
-  Future<int> deleteMedicament(int id) async{
+  Future<int> deleteMedicament(int id) async {
     final db = await instance.database;
     return await db.delete('medicaments', where: 'id = ?', whereArgs: [id]);
   }
 
-  //Traitements
-  Future<int> insertTraitement(Map<String, dynamic> row) async{
+  Future<int> insertTraitement(Map<String, dynamic> row) async {
     final db = await instance.database;
-    return await db.insert('traitements',row);
+    return await db.insert('traitements', row);
   }
 
-  Future<List> getTraitementsByMedicament(int medicamentId) async{
+  Future<List<Map<String, dynamic>>> getTraitementsByMedicament(
+    int medicamentId,
+  ) async {
     final db = await instance.database;
     return await db.query(
       'traitements',
       where: 'medicament_id = ?',
-      whereArgs: [medicamentId]
+      whereArgs: [medicamentId],
     );
   }
 
-  Future<int> deleteTraitement(int id) async{
+  Future<int> deleteTraitement(int id) async {
     final db = await instance.database;
     return await db.delete('traitements', where: 'id = ?', whereArgs: [id]);
   }
 
-  //Historique prises
-  Future<List> getPrisesByTraitement(int traitementId) async{
+  Future<List<Map<String, dynamic>>> getPrisesByTraitement(
+    int traitementId,
+  ) async {
     final db = await instance.database;
     return await db.query(
       'prises_log',
       where: 'traitement_id = ?',
       whereArgs: [traitementId],
-      orderBy: 'date_heure DESC'
+      orderBy: 'date_heure DESC',
     );
   }
 
-  //Recuperer tout l'historique d'un utilisateur (pour ecran historique & Export PDF)
-  Future<List> getHistoriqueCompletByUser(int userId) async{
+  Future<List<Map<String, dynamic>>> getHistoriqueCompletByUser(
+    int userId,
+  ) async {
     final db = await instance.database;
     return await db.rawQuery('''
       SELECT p.id, p.traitement_id, p.date_heure, p.statut, p.temps_retard_max,
              m.nom AS medicament_nom, m.dosage, t.heure_prise
-      FROM prises_log p 
+      FROM prises_log p
       INNER JOIN traitements t ON p.traitement_id = t.id
-      INNER JOIN medicaments m ON t.medicament_id= m.id
+      INNER JOIN medicaments m ON t.medicament_id = m.id
       WHERE m.user_id = ?
       ORDER BY p.date_heure DESC
     ''', [userId]);
   }
 
-  //Validation securisee d'une prise (Transaction : decremente stock + log prise)
-  Future<bool> validerPrise({required int traitementId, int tempsRetardMax = 30}) async{
+  Future<bool> validerPrise({
+    required int traitementId,
+    String statut = 'PRIS',
+    int tempsRetardMax = 30,
+  }) async {
     final db = await instance.database;
-    return await db.transaction((txn) async{
-      final traitements =await txn.query(
+    return await db.transaction((txn) async {
+      final traitements = await txn.query(
         'traitements',
-        where: 'id= ?',
-        whereArgs: [traitementId]
+        where: 'id = ?',
+        whereArgs: [traitementId],
       );
       if (traitements.isEmpty) return false;
       final medicamentId = traitements.first['medicament_id'] as int;
-      final updated = await txn.rawUpdate('''
-        UPDATE medicaments
-        SET stock_actuel = stock_actuel - 1
-        WHERE id = ? AND stock_actuel > 0
-      ''', [medicamentId]);
-      if (updated == 0) return false;
+
+      final normalized = statut.toUpperCase();
+      final consumesStock =
+          normalized == 'PRIS' ||
+          normalized == 'VALIDE' ||
+          normalized == 'RETARD' ||
+          normalized == 'EN_RETARD';
+
+      if (consumesStock) {
+        final updated = await txn.rawUpdate('''
+          UPDATE medicaments
+          SET stock_actuel = stock_actuel - 1
+          WHERE id = ? AND stock_actuel > 0
+        ''', [medicamentId]);
+        if (updated == 0) return false;
+      }
+
       await txn.insert('prises_log', {
         'traitement_id': traitementId,
         'date_heure': DateTime.now().toIso8601String(),
-        'statut': 'PRIS',
-        'temps_retard_max': tempsRetardMax
+        'statut': normalized,
+        'temps_retard_max': tempsRetardMax,
       });
       return true;
     });
   }
 
-  //Recuperer les medicaments dont le stock atteint le seuil d'alerte
-  Future<List> getMedicamentsStockFaible(int userId) async{
+  Future<List<Map<String, dynamic>>> getMedicamentsStockFaible(
+    int userId,
+  ) async {
     final db = await instance.database;
     return await db.rawQuery('''
       SELECT * FROM medicaments
       WHERE user_id = ? AND stock_actuel <= stock_seuil
-  ''', [userId]);
+    ''', [userId]);
   }
 
-  Future<void> close() async{
+  Future<void> close() async {
     final db = await instance.database;
-    db.close();
+    await db.close();
     _database = null;
   }
 }

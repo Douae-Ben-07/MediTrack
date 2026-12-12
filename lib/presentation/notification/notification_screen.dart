@@ -21,12 +21,78 @@ class NotificationItem {
   final String message;
   final String time;
   final bool isNew;
+
+  NotificationItem copyWith({bool? isNew}) {
+    return NotificationItem(
+      type: type,
+      title: title,
+      message: message,
+      time: time,
+      isNew: isNew ?? this.isNew,
+    );
+  }
+}
+
+class NotificationInboxStore extends ChangeNotifier {
+  NotificationInboxStore._();
+
+  static final NotificationInboxStore instance = NotificationInboxStore._();
+
+  final List<NotificationItem> _items = [];
+
+  List<NotificationItem> get items => List.unmodifiable(_items);
+
+  void add({
+    required NotificationType type,
+    required String title,
+    required String message,
+    String? time,
+    bool isNew = true,
+  }) {
+    final now = DateTime.now();
+    final hh = now.hour.toString().padLeft(2, '0');
+    final mm = now.minute.toString().padLeft(2, '0');
+
+    _items.insert(
+      0,
+      NotificationItem(
+        type: type,
+        title: title,
+        message: message,
+        time: time ?? '$hh:$mm',
+        isNew: isNew,
+      ),
+    );
+    notifyListeners();
+  }
+
+  void markReadAt(int index) {
+    if (index < 0 || index >= _items.length) return;
+    if (_items[index].isNew) {
+      _items[index] = _items[index].copyWith(isNew: false);
+      notifyListeners();
+    }
+  }
+
+  void markAllRead() {
+    for (int i = 0; i < _items.length; i++) {
+      if (_items[i].isNew) {
+        _items[i] = _items[i].copyWith(isNew: false);
+      }
+    }
+    notifyListeners();
+  }
+
+  void clearAll() {
+    _items.clear();
+    notifyListeners();
+  }
 }
 
 class NotificationsScreen extends StatefulWidget {
-  const NotificationsScreen({super.key, this.notifications = const []});
+  const NotificationsScreen({super.key, this.notifications});
 
-  final List<NotificationItem> notifications;
+  final List<NotificationItem>? notifications;
 
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
@@ -46,7 +112,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     return ValueListenableBuilder<bool>(
       valueListenable: SeniorModeController.isSenior,
       builder: (context, senior, _) {
-        final all = widget.notifications;
+        return ListenableBuilder(
+          listenable: NotificationInboxStore.instance,
+          builder: (context, _) {
+            final all = widget.notifications ??
+                NotificationInboxStore.instance.items;
         final unread = all.where((n) => n.isNew).toList();
         final shown = _onlyUnread ? unread : all;
 
@@ -107,11 +177,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
                 if (shown.isEmpty) _emptyState(senior),
 
-                for (final notification in shown) _tile(notification, senior),
+                    for (int i = 0; i < shown.length; i++)
+                      _tile(shown[i], all.indexOf(shown[i]), senior),
               ],
             ),
           ),
         );
+      },
+    );
       },
     );
   }
@@ -128,7 +201,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           ),
         ),
         const SizedBox(width: 4),
-        Text(
+        Expanded(
+          child: Text(
           'notifications_title'.tr(),
           style: TextStyle(
             fontSize: senior ? 26 : 20,
@@ -136,6 +210,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             color: _primary,
           ),
         ),
+        ),
+        if (widget.notifications == null &&
+            NotificationInboxStore.instance.items.any((n) => n.isNew))
+          IconButton(
+            tooltip: 'Lu',
+            onPressed: () => NotificationInboxStore.instance.markAllRead(),
+            icon: Icon(
+              Icons.done_all,
+              color: _primary,
+              size: senior ? 28 : 22,
+            ),
+          ),
       ],
     );
   }
@@ -285,8 +371,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
-  Widget _tile(NotificationItem notification, bool senior) {
-    return Container(
+  Widget _tile(NotificationItem notification, int realIndex, bool senior) {
+    return GestureDetector(
+      onTap: () {
+        if (widget.notifications == null && notification.isNew) {
+          NotificationInboxStore.instance.markReadAt(realIndex);
+        }
+      },
+      child: Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: EdgeInsets.all(senior ? 18 : 14),
       decoration: BoxDecoration(
@@ -373,6 +465,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

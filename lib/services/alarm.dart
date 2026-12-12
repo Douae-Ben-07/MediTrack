@@ -1,40 +1,43 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz_data;
-//import '../models.dart';
-//le fichier des table(classe traitement et medicaments)
-/*import 'database_helper.dart';*/
-//importation de ficher de la base de donnee
+import '../domain/models/traitement_model.dart';
+import '../domain/models/medicament_model.dart';
 
-class AlarmService{
-  static final FlutterLocalNotificationsPlugin _plugin=FlutterLocalNotificationsPlugin();
-  static Future<void> init() async{
+class AlarmService {
+  static final FlutterLocalNotificationsPlugin _plugin =
+      FlutterLocalNotificationsPlugin();
+
+  static Future<void> init() async {
     tz_data.initializeTimeZones();
-    const AndroidInitializationSettings androidSettings= AndroidInitializationSettings('@mipmap/ic_launcher');
-    const InitializationSettings settings= InitializationSettings(android: androidSettings);
+
+    const AndroidInitializationSettings androidSettings =
+        AndroidInitializationSettings('@mipmap/ic_launcher');
+
+    const InitializationSettings settings =
+        InitializationSettings(android: androidSettings);
+
     await _plugin.initialize(settings);
 
-    await _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission();
+    await _plugin
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>()
+        ?.requestNotificationsPermission();
   }
-  static Future<void> programmerAlarmTraitement({
-    required Traitement traitement,
-    required Medicament medicament,
-  }) async{
-    //verifier si le traitement n'est pas terminee
-    DateTime Aujourdhui = DateTime.now();
-    DateTime finTraitement= DateTime.parse(traitement.dateFin);
 
-    if(Aujourdhui.isAfter(finTraitement)){
-      //Annuler alarme si le traitement est fini
-      await annulerAlarme(traitement.id);
-      return;
-    }
-    //extraire heure et minutes depuis heurPrise
-    List<String> partiesHeure = traitement.heurePrise.split(':');
-    int heure = int.parse(partiesHeure[0]);
-    int minute = int.parse(partiesHeure[1]);
-    tz.TZDateTime maintenant =tz.TZDateTime.now(tz.local);
-    tz.TZDateTime dateProgrammee= tz.TZDateTime(
+  static Future<void> programmerAlarmeTraitement({
+    required TraitementModel traitement,
+    required MedicamentModel medicament,
+  }) async {
+    final int notificationId = traitement.id ?? 0;
+
+    // Extraire heure et minutes depuis heurePrise (ex: "08:30")
+    final List<String> partiesHeure = traitement.heurePrise.split(':');
+    final int heure = int.parse(partiesHeure[0]);
+    final int minute = int.parse(partiesHeure[1]);
+
+    final tz.TZDateTime maintenant = tz.TZDateTime.now(tz.local);
+    tz.TZDateTime dateProgramme = tz.TZDateTime(
       tz.local,
       maintenant.year,
       maintenant.month,
@@ -42,18 +45,21 @@ class AlarmService{
       heure,
       minute,
     );
-    if (dateProgrammee.isBefore(maintenant)) {
-      dateProgrammee = dateProgrammee.add(const Duration(days: 1));
-    } 
-    //le message du notification avec le sinformation du medicament
-    String titreNotification = 'Rappel : ${medicament.nom}';
-    String messageNotification ='Prendre ${medicament.dosage} (${medicament.forme})';
 
-    //alert supplementaire si le stock est faible
-    if (medicament.stockActuel <= medicament.seuilAlerte) {
+    if (dateProgramme.isBefore(maintenant)) {
+      dateProgramme = dateProgramme.add(const Duration(days: 1));
+    } 
+
+    String titreNotification = 'Rappel : ${medicament.nom}';
+    String messageNotification =
+        'Prendre ${medicament.dosage} (${medicament.forme})';
+
+    if (medicament.isStockCritique()) {
       messageNotification += ' - Attention : stock faible !';
     }
-    const AndroidNotificationDetails androidDetails =AndroidNotificationDetails(
+
+    const AndroidNotificationDetails androidDetails =
+        AndroidNotificationDetails(
       'alarm_channel',
       'Alarmes Médicaments',
       channelDescription: 'Rappel pour prendre le médicament',
@@ -62,21 +68,23 @@ class AlarmService{
       playSound: true,
       enableVibration: true,
     );
-    const NotificationDetails details =NotificationDetails(android: androidDetails);
 
-    //enregister l'alarme avec l'ID du traitemet 
+    const NotificationDetails details =
+        NotificationDetails(android: androidDetails);
+
     await _plugin.zonedSchedule(
-      traitement.id, 
+      notificationId,
       titreNotification,
       messageNotification,
-      dateProgrammee,
+      dateProgramme,
       details,
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation:UILocalNotificationDateInterpretation.absoluteTime,//pour ios
+      uiLocalNotificationDateInterpretation:
+          UILocalNotificationDateInterpretation.absoluteTime,
       matchDateTimeComponents: DateTimeComponents.time,
     );
   }
-  // annuler alarme d'un traitement
+
   static Future<void> annulerAlarme(int idTraitement) async {
     await _plugin.cancel(idTraitement);
   }
