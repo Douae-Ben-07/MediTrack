@@ -238,7 +238,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-            bottomNavigationBar: _bottomNav(),
+            bottomNavigationBar: _bottomNav(modeSenior: modeSenior),
           ),
         );
       },
@@ -553,10 +553,10 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _bottomNav() {
+  Widget _bottomNav({required bool modeSenior}) {
     return Container(
       margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-      height: 38,
+      height: seniorMode ? 48 : 38,
       padding: const EdgeInsets.symmetric(horizontal: 3),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -684,22 +684,21 @@ class _HomeScreenState extends State<HomeScreen> {
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          height: 76,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          constraints: const BoxConstraints(minHeight: 76),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
           child: Row(
             children: [
               Icon(icon, color: iconColor, size: 22),
-
               const SizedBox(width: 6),
-
               Expanded(
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       title,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 12,
@@ -707,9 +706,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         color: textColor,
                       ),
                     ),
-
                     const SizedBox(height: 4),
-
                     Text(
                       subtitle,
                       maxLines: 2,
@@ -723,7 +720,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
-
               const Icon(Icons.chevron_right, color: darkGreen, size: 20),
             ],
           ),

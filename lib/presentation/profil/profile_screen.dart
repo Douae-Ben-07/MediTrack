@@ -6,6 +6,8 @@ import '../screens/auth/register_screen.dart' show AuthStore, AppUser;
 import '../screens/medicaments/add_medicament_screen.dart';
 import '../screens/medicaments/medicament_list_screen.dart';
 import '../screens/history/history_screen.dart';
+import '../screens/senior/senior_dashboard_screen.dart';
+import '../widgets/custom_button.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -16,156 +18,202 @@ class ProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: AuthStore.instance,
-      builder: (context, _) {
-        final user = AuthStore.instance.currentUser;
+    return ValueListenableBuilder<bool>(
+      valueListenable: SeniorModeController.isSenior,
+      builder: (context, isSenior, _) {
+        final double scale = isSenior ? 1.4 : 1.0;
 
-        return Scaffold(
-          backgroundColor: backgroundColor,
-          appBar: AppBar(
-            backgroundColor: backgroundColor,
-            elevation: 0,
-            leading: IconButton(
-              icon: const Icon(Icons.arrow_back, color: primaryColor, size: 20),
-              onPressed: () => Navigator.maybePop(context),
-            ),
-            title: Text(
-              'profile'.tr(),
-              style: const TextStyle(
-                color: darkGreen,
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
+        return AnimatedBuilder(
+          animation: AuthStore.instance,
+          builder: (context, _) {
+            final user = AuthStore.instance.currentUser;
+
+            return Scaffold(
+              backgroundColor: backgroundColor,
+              appBar: AppBar(
+                toolbarHeight: 56 * scale,
+                backgroundColor: backgroundColor,
+                elevation: 0,
+                leading: IconButton(
+                  icon: Icon(
+                    Icons.arrow_back,
+                    color: primaryColor,
+                    size: 20 * scale,
+                  ),
+                  onPressed: () => Navigator.maybePop(context),
+                ),
+                title: Text(
+                  'profile'.tr(),
+                  style: TextStyle(
+                    color: darkGreen,
+                    fontSize: 18 * scale,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
-            ),
-          ),
-          body: SafeArea(
-            child: user == null
-                ? Center(child: Text('no_user_connected'.tr()))
-                : Column(
-                    children: [
-                      const SizedBox(height: 10),
-                      Container(
-                        width: 94,
-                        height: 94,
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFD4F2E8),
-                          shape: BoxShape.circle,
+              body: SafeArea(
+                child: user == null
+                    ? Center(
+                        child: Text(
+                          'no_user_connected'.tr(),
+                          style: TextStyle(fontSize: 16 * scale),
                         ),
-                        child: const Icon(
-                          Icons.person_outline,
-                          size: 58,
-                          color: primaryColor,
-                        ),
-                      ),
-                      const SizedBox(height: 13),
-                      Text(
-                        user.nom.isEmpty ? 'your_name'.tr() : user.nom,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        user.email,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Colors.black54,
-                        ),
-                      ),
-                      const SizedBox(height: 25),
-                      Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 25),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
+                      )
+                    : SingleChildScrollView(
                         child: Column(
                           children: [
-                            _profileItem(
-                              icon: Icons.person,
-                              title: 'edit_profile'.tr(),
-                              onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => EditProfileScreen(user: user),
-                                ),
+                            SizedBox(height: 10 * scale),
+
+                            Container(
+                              width: 94 * scale,
+                              height: 94 * scale,
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFD4F2E8),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.person_outline,
+                                size: 58 * scale,
+                                color: primaryColor,
                               ),
                             ),
-                            _sectionDivider(),
-                            _profileItem(
-                              icon: Icons.phone,
-                              title: 'emergency_contact'.tr(),
-                              onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) =>
-                                      EmergencyContactScreen(user: user),
-                                ),
+
+                            SizedBox(height: 13 * scale),
+
+                            Text(
+                              user.nom.isEmpty ? 'your_name'.tr() : user.nom,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 20 * scale,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.black,
                               ),
                             ),
-                            const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 2),
-                              child: Divider(
-                                height: 1,
-                                thickness: 1.2,
-                                color: Color(0xFF9EAAA5),
+
+                            SizedBox(height: 5 * scale),
+
+                            Text(
+                              user.email,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12 * scale,
+                                color: Colors.black54,
                               ),
                             ),
-                            InkWell(
-                              onTap: () => _showLanguageDialog(context),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 12,
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Text(
-                                      '${'language'.tr()} : ',
-                                      style: const TextStyle(fontSize: 12),
+
+                            SizedBox(height: 25 * scale),
+
+                            Container(
+                              margin: EdgeInsets.symmetric(
+                                horizontal: isSenior ? 14 : 25,
+                              ),
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 16 * scale,
+                                vertical: 8 * scale,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(20 * scale),
+                              ),
+                              child: Column(
+                                children: [
+                                  _profileItem(
+                                    icon: Icons.person,
+                                    title: 'edit_profile'.tr(),
+                                    senior: isSenior,
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            EditProfileScreen(user: user),
+                                      ),
                                     ),
-                                    Text(
-                                      _languageName(context.locale),
-                                      style: const TextStyle(fontSize: 12),
+                                  ),
+
+                                  _sectionDivider(),
+
+                                  _profileItem(
+                                    icon: Icons.phone,
+                                    title: 'emergency_contact'.tr(),
+                                    senior: isSenior,
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            EmergencyContactScreen(user: user),
+                                      ),
                                     ),
-                                    const SizedBox(width: 5),
-                                    const Icon(
-                                      Icons.keyboard_arrow_down,
-                                      size: 18,
-                                      color: primaryColor,
+                                  ),
+
+                                  Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      vertical: 2 * scale,
                                     ),
-                                  ],
-                                ),
+                                    child: Divider(
+                                      height: 1,
+                                      thickness: 1.2 * scale,
+                                      color: const Color(0xFF9EAAA5),
+                                    ),
+                                  ),
+
+                                  InkWell(
+                                    onTap: () => _showLanguageDialog(context),
+                                    child: Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        vertical: 12 * scale,
+                                      ),
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Text(
+                                            '${'language'.tr()} : ',
+                                            style: TextStyle(
+                                              fontSize: 12 * scale,
+                                            ),
+                                          ),
+                                          Text(
+                                            _languageName(context.locale),
+                                            style: TextStyle(
+                                              fontSize: 12 * scale,
+                                            ),
+                                          ),
+                                          SizedBox(width: 5 * scale),
+                                          Icon(
+                                            Icons.keyboard_arrow_down,
+                                            size: 18 * scale,
+                                            color: primaryColor,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+
+                                  _sectionDivider(),
+
+                                  TextButton(
+                                    onPressed: () => _showLogoutDialog(context),
+                                    child: Text(
+                                      'logout'.tr(),
+                                      style: TextStyle(
+                                        color: Colors.red,
+                                        fontSize: 13 * scale,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            _sectionDivider(),
-                            TextButton(
-                              onPressed: () => _showLogoutDialog(context),
-                              child: Text(
-                                'logout'.tr(),
-                                style: const TextStyle(
-                                  color: Colors.red,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
+
+                            SizedBox(height: 20 * scale),
                           ],
                         ),
                       ),
-                      const Spacer(),
-                    ],
-                  ),
-          ),
-          bottomNavigationBar: _bottomNav(context),
+              ),
+
+              bottomNavigationBar: _bottomNav(context, isSenior),
+            );
+          },
         );
       },
     );
@@ -186,23 +234,26 @@ class ProfileScreen extends StatelessWidget {
     required IconData icon,
     required String title,
     required VoidCallback onTap,
+    bool senior = false,
   }) {
+    final double scale = senior ? 1.4 : 1.0;
+
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 11),
+        padding: EdgeInsets.symmetric(vertical: 11 * scale),
         child: Row(
           children: [
-            const SizedBox(width: 2),
-            Icon(icon, color: primaryColor, size: 19),
-            const SizedBox(width: 14),
+            SizedBox(width: 2 * scale),
+            Icon(icon, color: primaryColor, size: 19 * scale),
+            SizedBox(width: 14 * scale),
             Expanded(
               child: Text(
                 title,
-                style: const TextStyle(fontSize: 12, color: Colors.black),
+                style: TextStyle(fontSize: 12 * scale, color: Colors.black),
               ),
             ),
-            const Icon(Icons.chevron_right, color: Colors.grey, size: 19),
+            Icon(Icons.chevron_right, color: Colors.grey, size: 19 * scale),
           ],
         ),
       ),
@@ -281,13 +332,16 @@ class ProfileScreen extends StatelessWidget {
           TextButton(
             onPressed: () async {
               await AuthStore.instance.logout();
+
               try {
                 await MedicamentStore.instance.load(force: true);
                 await PriseStore.instance.load(force: true);
               } catch (_) {}
+
               if (dialogContext.mounted) {
-              Navigator.pop(dialogContext);
+                Navigator.pop(dialogContext);
               }
+
               if (context.mounted) {
                 Navigator.of(context).pushAndRemoveUntil(
                   MaterialPageRoute(builder: (_) => const LoginScreen()),
@@ -305,21 +359,35 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _bottomNav(BuildContext context) {
+  Widget _bottomNav(BuildContext context, bool senior) {
+    final double scale = senior ? 1.4 : 1.0;
+
     return Container(
-      margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-      height: 38,
-      padding: const EdgeInsets.symmetric(horizontal: 3),
+      margin: EdgeInsets.fromLTRB(10, 0, 10, 8 * scale),
+      height: 38 * scale,
+      padding: EdgeInsets.symmetric(horizontal: 3 * scale),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(12 * scale),
       ),
       child: Row(
         children: [
-          _navItem(context, Icons.home_outlined, 'home'.tr(), 0),
-          _navItem(context, Icons.medication_outlined, 'medication'.tr(), 1),
-          _navItem(context, Icons.calendar_month_outlined, 'history'.tr(), 2),
-          _navItem(context, Icons.person_outline, 'profile'.tr(), 3),
+          _navItem(context, Icons.home_outlined, 'home'.tr(), 0, senior),
+          _navItem(
+            context,
+            Icons.medication_outlined,
+            'medication'.tr(),
+            1,
+            senior,
+          ),
+          _navItem(
+            context,
+            Icons.calendar_month_outlined,
+            'history'.tr(),
+            2,
+            senior,
+          ),
+          _navItem(context, Icons.person_outline, 'profile'.tr(), 3, senior),
         ],
       ),
     );
@@ -330,8 +398,10 @@ class ProfileScreen extends StatelessWidget {
     IconData icon,
     String label,
     int index,
+    bool senior,
   ) {
     final selected = index == 3;
+    final double scale = senior ? 1.4 : 1.0;
 
     return Expanded(
       child: InkWell(
@@ -354,34 +424,34 @@ class ProfileScreen extends StatelessWidget {
               break;
           }
         },
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(10 * scale),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
               icon,
-              size: 14,
+              size: 14 * scale,
               color: selected
                   ? const Color(0xFF1F7A52)
                   : const Color(0xFF8C9691),
             ),
-            const SizedBox(height: 1),
+            SizedBox(height: 1 * scale),
             Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 7.5,
+                fontSize: 7.5 * scale,
                 color: selected
                     ? const Color(0xFF1F7A52)
                     : const Color(0xFF8C9691),
                 fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
               ),
             ),
-            const SizedBox(height: 2),
+            SizedBox(height: 2 * scale),
             Container(
-              width: 20,
-              height: 2,
+              width: 20 * scale,
+              height: 2 * scale,
               decoration: BoxDecoration(
                 color: selected ? const Color(0xFF1F7A52) : Colors.transparent,
                 borderRadius: BorderRadius.circular(10),
@@ -578,40 +648,57 @@ class _EditFormScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: ProfileScreen.backgroundColor,
-      appBar: AppBar(
-        backgroundColor: ProfileScreen.backgroundColor,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: ProfileScreen.primaryColor),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          title,
-          style: const TextStyle(
-            color: ProfileScreen.darkGreen,
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(22, 20, 22, 30),
-          child: Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
+    return ValueListenableBuilder<bool>(
+      valueListenable: SeniorModeController.isSenior,
+      builder: (context, senior, _) {
+        final double scale = senior ? 1.4 : 1.0;
+
+        return Scaffold(
+          backgroundColor: ProfileScreen.backgroundColor,
+          appBar: AppBar(
+            toolbarHeight: 56 * scale,
+            backgroundColor: ProfileScreen.backgroundColor,
+            elevation: 0,
+            leading: IconButton(
+              icon: Icon(
+                Icons.arrow_back,
+                color: ProfileScreen.primaryColor,
+                size: 24 * scale,
+              ),
+              onPressed: () => Navigator.pop(context),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: children,
+            title: Text(
+              title,
+              style: TextStyle(
+                color: ProfileScreen.darkGreen,
+                fontSize: 18 * scale,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
-        ),
-      ),
+          body: SafeArea(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                22 * scale,
+                20 * scale,
+                22 * scale,
+                30 * scale,
+              ),
+              child: Container(
+                padding: EdgeInsets.all(18 * scale),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20 * scale),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -622,39 +709,65 @@ Widget _editField(
   IconData icon, {
   TextInputType keyboard = TextInputType.text,
 }) {
-  return Padding(
-    padding: const EdgeInsets.only(bottom: 16),
-    child: TextField(
-      controller: controller,
-      keyboardType: keyboard,
-      decoration: InputDecoration(
-        labelText: label,
-        prefixIcon: Icon(icon, color: ProfileScreen.primaryColor),
-        filled: true,
-        fillColor: const Color(0xFFF3F7F5),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(13),
-          borderSide: BorderSide.none,
+  return ValueListenableBuilder<bool>(
+    valueListenable: SeniorModeController.isSenior,
+    builder: (context, senior, _) {
+      final double scale = senior ? 1.4 : 1.0;
+
+      return Padding(
+        padding: EdgeInsets.only(bottom: 16 * scale),
+        child: TextField(
+          controller: controller,
+          keyboardType: keyboard,
+          style: TextStyle(fontSize: 14 * scale),
+          decoration: InputDecoration(
+            labelText: label,
+            labelStyle: TextStyle(fontSize: 14 * scale),
+            prefixIcon: Icon(
+              icon,
+              color: ProfileScreen.primaryColor,
+              size: 22 * scale,
+            ),
+            contentPadding: EdgeInsets.symmetric(
+              vertical: 16 * scale,
+              horizontal: 12 * scale,
+            ),
+            filled: true,
+            fillColor: const Color(0xFFF3F7F5),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(13 * scale),
+              borderSide: BorderSide.none,
+            ),
+          ),
         ),
-      ),
-    ),
+      );
+    },
   );
 }
 
 Widget _saveButton(VoidCallback onPressed) {
-  return SizedBox(
-    height: 46,
-    child: ElevatedButton(
-      onPressed: onPressed,
-      style: ElevatedButton.styleFrom(
-        backgroundColor: ProfileScreen.primaryColor,
-        foregroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
-      ),
-      child: Text(
-        'save'.tr(),
-        style: const TextStyle(fontWeight: FontWeight.bold),
-      ),
-    ),
+  return ValueListenableBuilder<bool>(
+    valueListenable: SeniorModeController.isSenior,
+    builder: (context, senior, _) {
+      final double scale = senior ? 1.4 : 1.0;
+
+      return SizedBox(
+        height: 46 * scale,
+        child: ElevatedButton(
+          onPressed: onPressed,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: ProfileScreen.primaryColor,
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(25 * scale),
+            ),
+          ),
+          child: Text(
+            'save'.tr(),
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14 * scale),
+          ),
+        ),
+      );
+    },
   );
 }

@@ -3,16 +3,6 @@ import 'package:easy_localization/easy_localization.dart';
 
 import '../../widgets/custom_button.dart';
 
-class SeniorModeController {
-  SeniorModeController._();
-
-  static final ValueNotifier<bool> isSenior = ValueNotifier<bool>(false);
-
-  static void setSeniorMode(bool value) {
-    isSenior.value = value;
-  }
-}
-
 class SeniorMed {
   final String nom;
   final String dosage;
@@ -80,9 +70,7 @@ class SeniorDashboardScreen extends StatelessWidget {
                   ),
               ],
             ),
-
             const SizedBox(height: 20),
-
             if (prochain != null) ...[
               Container(
                 padding: const EdgeInsets.all(22),
@@ -101,6 +89,7 @@ class SeniorDashboardScreen extends StatelessWidget {
                     const SizedBox(height: 8),
                     Text(
                       prochain.nom,
+                      softWrap: true,
                       style: const TextStyle(
                         fontSize: 38,
                         fontWeight: FontWeight.w900,
@@ -115,14 +104,13 @@ class SeniorDashboardScreen extends StatelessWidget {
                           'time': prochain.heure,
                         },
                       ),
+                      softWrap: true,
                       style: const TextStyle(fontSize: 26, color: _texte),
                     ),
                   ],
                 ),
               ),
-
               const SizedBox(height: 16),
-
               CustomButton(
                 label: 'senior_taken_button'.tr(),
                 icon: Icons.check_circle,
@@ -130,9 +118,7 @@ class SeniorDashboardScreen extends StatelessWidget {
                 color: _vert,
                 onPressed: onPrendre == null ? null : () => onPrendre!(i),
               ),
-
               const SizedBox(height: 12),
-
               CustomButton(
                 label: 'senior_listen'.tr(),
                 icon: Icons.volume_up,
@@ -160,6 +146,7 @@ class SeniorDashboardScreen extends StatelessWidget {
                 ),
                 child: Text(
                   'senior_all_taken'.tr(),
+                  softWrap: true,
                   style: const TextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.w800,
@@ -167,9 +154,7 @@ class SeniorDashboardScreen extends StatelessWidget {
                   ),
                 ),
               ),
-
             const SizedBox(height: 28),
-
             Text(
               'senior_today'.tr(),
               style: const TextStyle(
@@ -178,9 +163,7 @@ class SeniorDashboardScreen extends StatelessWidget {
                 color: _texte,
               ),
             ),
-
             const SizedBox(height: 12),
-
             ...meds.map(
               (m) => Container(
                 margin: const EdgeInsets.only(bottom: 12),
@@ -204,6 +187,7 @@ class SeniorDashboardScreen extends StatelessWidget {
                         children: [
                           Text(
                             m.nom,
+                            softWrap: true,
                             style: const TextStyle(
                               fontSize: 24,
                               fontWeight: FontWeight.w800,
@@ -214,6 +198,7 @@ class SeniorDashboardScreen extends StatelessWidget {
                             'senior_dosage_time'.tr(
                               namedArgs: {'dosage': m.dosage, 'time': m.heure},
                             ),
+                            softWrap: true,
                             style: const TextStyle(fontSize: 20, color: _texte),
                           ),
                         ],
