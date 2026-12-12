@@ -9,6 +9,7 @@ import '../../widgets/custom_button.dart';
 import '../auth/register_screen.dart' show AuthStore;
 import '../../../presentation/notification/notification_screen.dart'
     show NotificationInboxStore, NotificationType;
+import 'package:meditrack/services/missed_dose_alarm.dart';
 
 class MedicamentItem {
   const MedicamentItem({
@@ -178,6 +179,14 @@ class MedicamentStore extends ChangeNotifier {
     final db = await DatabaseHelper.instance.database;
     final userId = await resolveActiveUserId(db);
 
+    // --- DEBUG (a supprimer apres) ---
+    final allUsers = await db.query('users');
+    final allMeds = await db.query('medicaments');
+    debugPrint('USER ACTIF = $userId | email = ${AuthStore.instance.currentUser?.email}');
+    debugPrint('USERS = ${allUsers.map((u) => {'id': u['id'], 'username': u['username']}).toList()}');
+    debugPrint('MEDS = ${allMeds.map((m) => {'id': m['id'], 'nom': m['nom'], 'user_id': m['user_id']}).toList()}');
+    // --- FIN DEBUG ---
+
     final rows = await DatabaseHelper.instance.getMedicamentsByUser(userId);
 
     final List<MedicamentItem> loadedItems = [];
@@ -241,9 +250,20 @@ class MedicamentStore extends ChangeNotifier {
     final freqLabel = '${item.frequence}x/jour';
     var remindersOk = true;
 
+    // NOUVEAU : permission SMS (il faut que l'app soit ouverte pour la demander)
+    if ((item.contact ?? '').isNotEmpty) {
+      try {
+        await MissedDoseAlarm.demanderPermissionSms();
+      } catch (e) {
+        debugPrint('Erreur permission SMS: $e');
+      }
+    }
+
     for (int i = 0; i < heures.length; i++) {
       final h = heures[i];
-      await DatabaseHelper.instance.insertTraitement({
+
+      // NOUVEAU : on garde l'id du traitement (tid)
+      final tid = await DatabaseHelper.instance.insertTraitement({
         'medicament_id': medId,
         'heure_prise': h,
         'frequence': freqLabel,
@@ -266,6 +286,12 @@ class MedicamentStore extends ChangeNotifier {
             dosage: item.dosage,
             nom_trait: freqLabel,
             heur_prise: scheduled,
+          );
+
+          // NOUVEAU : alarme "dose manquée" (heure de prise + délai max)
+          await MissedDoseAlarm.schedule(
+            traitementId: tid,
+            heurePrevue: scheduled,
           );
         }
       } catch (e) {

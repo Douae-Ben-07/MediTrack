@@ -6,12 +6,17 @@ import 'package:meditrack/services/notification_service.dart';
 import 'package:meditrack/presentation/providers/auth_provider.dart';
 import 'package:meditrack/presentation/providers/medicament_provider.dart';
 import 'package:meditrack/presentation/screens/auth/login_screen.dart';
-
+import 'package:meditrack/services/missed_dose_alarm.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await EasyLocalization.ensureInitialized();
     await AlarmService.init();
     await NotificationService.init();
+    try {
+      await MissedDoseAlarm.init();
+    } catch (e) {
+      debugPrint('Erreur init MissedDoseAlarm: $e');
+    }
 
   runApp(
     EasyLocalization(

@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 
+import 'package:meditrack/services/dose_watcher.dart';
+import 'package:meditrack/presentation/notification/notification_screen.dart';
+
 import '../medicaments/add_medicament_screen.dart';
 import '../medicaments/medicament_list_screen.dart';
 import '../../widgets/custom_button.dart';
 import '../history/history_screen.dart';
 import '../medicaments/planing_screen.dart';
 import '../medicaments/statistiques.dart';
-import '../../notification/notification_screen.dart';
 import '../../PDF/rapport_pdf_screen.dart';
 import '../../scanner/scanner_screen.dart';
 import '../../profil/profile_screen.dart';
@@ -55,6 +57,13 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     MedicamentStore.instance.load();
     PriseStore.instance.load();
+    DoseWatcher.start();
+  }
+
+  @override
+  void dispose() {
+    DoseWatcher.stop();
+    super.dispose();
   }
 
   void _push(Widget page) {
@@ -276,14 +285,27 @@ class _HomeScreenState extends State<HomeScreen> {
 
         const Spacer(),
 
-        IconButton(
-          tooltip: 'notifications'.tr(),
-          onPressed: _ouvrirNotifications,
-          icon: const Icon(
-            Icons.notifications_none,
-            color: textColor,
-            size: 30,
-          ),
+        ListenableBuilder(
+          listenable: NotificationInboxStore.instance,
+          builder: (context, _) {
+            final n = NotificationInboxStore.instance.items
+                .where((x) => x.isNew)
+                .length;
+
+            return IconButton(
+              tooltip: 'notifications'.tr(),
+              onPressed: _ouvrirNotifications,
+              icon: Badge(
+                isLabelVisible: n > 0,
+                label: Text('$n'),
+                child: const Icon(
+                  Icons.notifications_none,
+                  color: textColor,
+                  size: 30,
+                ),
+              ),
+            );
+          },
         ),
       ],
     );
@@ -738,7 +760,7 @@ class _HomeScreenState extends State<HomeScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: green.withOpacity(0.2)),
+        border: Border.all(color: green.withValues(alpha: 0.2)),
       ),
       child: Row(
         children: [

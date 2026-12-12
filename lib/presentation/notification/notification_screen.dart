@@ -548,4 +548,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       ),
     );
   }
+  @override
+  void dispose() {
+    if (widget.notifications == null) {
+      Future.microtask(() => NotificationInboxStore.instance.markAllRead());
+    }
+    super.dispose();
+  }
 }

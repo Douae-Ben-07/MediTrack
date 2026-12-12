@@ -229,6 +229,30 @@ class DatabaseHelper {
     ''', [userId]);
   }
 
+  /// Retourne 'RETARD' si la validation dépasse l'heure prévue de plus de
+  /// [tolerance] minutes, sinon 'PRIS'.
+  String _statutSelonHeure(
+    String heurePrise,
+    int tolerance,
+    DateTime maintenant,
+  ) {
+    final parts = heurePrise.split(':');
+    if (parts.length != 2) return 'PRIS';
+    final hh = int.tryParse(parts[0]);
+    final mm = int.tryParse(parts[1]);
+    if (hh == null || mm == null) return 'PRIS';
+
+    final prevue = DateTime(
+      maintenant.year,
+      maintenant.month,
+      maintenant.day,
+      hh,
+      mm,
+    );
+    final retard = maintenant.difference(prevue).inMinutes;
+    return retard > tolerance ? 'RETARD' : 'PRIS';
+  }
+
   Future<bool> validerPrise({
     required int traitementId,
     String statut = 'PRIS',
@@ -243,8 +267,17 @@ class DatabaseHelper {
       );
       if (traitements.isEmpty) return false;
       final medicamentId = traitements.first['medicament_id'] as int;
+      final heurePrise = (traitements.first['heure_prise'] ?? '').toString();
 
-      final normalized = statut.toUpperCase();
+      var normalized = statut.toUpperCase();
+      if (normalized == 'PRIS' || normalized == 'VALIDE') {
+        normalized = _statutSelonHeure(
+          heurePrise,
+          tempsRetardMax,
+          DateTime.now(),
+        );
+      }
+
       final consumesStock =
           normalized == 'PRIS' ||
           normalized == 'VALIDE' ||
