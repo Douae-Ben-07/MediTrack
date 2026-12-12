@@ -148,7 +148,7 @@ class _LoginScreenState extends State<LoginScreen> {
             Positioned(
               top: MediaQuery.of(context).padding.top + 20,
               right: 0,
-              child: buildImage('medicines.png', width: 100, height: 220),
+              child: buildImage('medicines3.png', width: 100, height: 220),
             ),
             SafeArea(
               child: LayoutBuilder(
