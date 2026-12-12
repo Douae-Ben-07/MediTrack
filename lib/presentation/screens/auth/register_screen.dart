@@ -50,8 +50,9 @@ class AppUser {
     contactNom: (json['contactNom'] ?? '').toString(),
     contactTel: (json['contactTel'] ?? '').toString(),
     rappels: json['rappels'] is bool ? json['rappels'] as bool : true,
-    alertesStock:
-        json['alertesStock'] is bool ? json['alertesStock'] as bool : true,
+    alertesStock: json['alertesStock'] is bool
+        ? json['alertesStock'] as bool
+        : true,
   );
 }
 
@@ -380,7 +381,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                       Center(
                         child: Image.asset(
-                          'assets/images/login.png',
+                          'assets/images/logins.png',
                           width: 80,
                           height: 80,
                           errorBuilder: (_, __, ___) => const Icon(
@@ -419,7 +420,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                       const SizedBox(height: 20),
 
-                      // Create account button
                       SizedBox(
                         width: double.infinity,
                         height: 48,

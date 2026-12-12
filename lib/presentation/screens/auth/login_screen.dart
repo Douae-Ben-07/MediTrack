@@ -21,12 +21,10 @@ class _LoginScreenState extends State<LoginScreen> {
   final usernameController = TextEditingController();
   final passwordController = TextEditingController();
 
-  // COLORS
   static const Color green = Color.fromARGB(255, 15, 89, 66);
   static const Color darkGreen = Color(0xFF245C55);
   static const Color lightGreen = Color(0xFFEAF5F1);
 
-  // IMAGES PATH
   static const String imagePath = 'assets/images/';
 
   @override
@@ -63,9 +61,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await MedicamentStore.instance.load(force: true);
       await PriseStore.instance.load(force: true);
-    } catch (_) {
-      // Ne bloque pas la connexion si le rechargement local échoue
-    }
+    } catch (_) {}
 
     if (!mounted) return;
 
@@ -152,7 +148,7 @@ class _LoginScreenState extends State<LoginScreen> {
             Positioned(
               top: MediaQuery.of(context).padding.top + 20,
               right: 0,
-              child: buildImage('medicines.png', width: 100, height: 220),
+              child: buildImage('medicines3.png', width: 100, height: 220),
             ),
             SafeArea(
               child: LayoutBuilder(
@@ -177,7 +173,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 child: Column(
                                   children: [
                                     buildImage(
-                                      'login.png',
+                                      'logins.png',
                                       width: 70,
                                       height: 70,
                                     ),
@@ -445,7 +441,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
                               const SizedBox(height: 90),
 
-                              
                               Center(
                                 child: Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
