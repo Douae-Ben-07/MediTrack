@@ -21,8 +21,7 @@ class OcrService {
       }
 
       String? nom = _chercher(
-        texte,
-        r'\b(parac[eé]tamol|doliprane|amoxicilline|ibuprof[eè]ne|om[eé]prazole|metformine)\b',
+        texte,r'\b(parac[eé]tamol|doliprane|amoxicilline|ibuprof[eè]ne|om[eé]prazole|metformine)\b',
       );
 
       //chercher un nombre suivi d'une unite
@@ -30,8 +29,7 @@ class OcrService {
 
       //chercher la frequence
       String? frequence = _chercher(
-        texte,
-        r'\d+\s*(fois|x)(\s*(par\s*|/\s*)jour)?|matin|midi|soir',
+        texte,r'\d+\s*(fois|x)(\s*(par\s*|/\s*)jour)?|matin|midi|soir',
       );
 
       //si rien n'est trouve
