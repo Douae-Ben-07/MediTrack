@@ -1,0 +1,772 @@
+import 'package:flutter/material.dart';
+import 'package:easy_localization/easy_localization.dart';
+
+import '../medicaments/add_medicament_screen.dart';
+import '../medicaments/medicament_list_screen.dart';
+import '../../widgets/custom_button.dart';
+import '../history/history_screen.dart';
+import '../medicaments/planing_screen.dart';
+import '../medicaments/statistiques.dart';
+import '../../notification/notification_screen.dart';
+import '../../PDF/rapport_pdf_screen.dart';
+import '../../scanner/scanner_screen.dart';
+import '../../profil/profile_screen.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({
+    super.key,
+    this.userName = 'Utilisateur',
+    this.onPlanning,
+    this.onQrCode,
+    this.onStatistiques,
+    this.onRapportPdf,
+    this.onHistorique,
+    this.onProfil,
+    this.onNotifications,
+    this.onSeniorChanged,
+  });
+
+  final String userName;
+
+  final VoidCallback? onPlanning;
+  final VoidCallback? onQrCode;
+  final VoidCallback? onStatistiques;
+  final VoidCallback? onRapportPdf;
+  final VoidCallback? onHistorique;
+  final VoidCallback? onProfil;
+  final VoidCallback? onNotifications;
+  final ValueChanged<bool>? onSeniorChanged;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  static const Color green = Color(0xFF16856B);
+  static const Color darkGreen = Color(0xFF12634F);
+  static const Color background = Color(0xFFF1F8F5);
+  static const Color textColor = Color(0xFF263C36);
+  static const Color grey = Color(0xFF8C8F8E);
+
+  bool seniorMode = false;
+
+  void _push(Widget page) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+  }
+
+  Future<void> _ouvrirAjouterMedicament() async {
+    final result = await Navigator.push<Map<String, String>>(
+      context,
+      MaterialPageRoute(builder: (_) => const AddMedicamentScreen()),
+    );
+
+    if (!mounted) return;
+
+    if (result != null) {
+      _ouvrirMesMedicaments();
+    }
+  }
+
+  void _ouvrirPlanning() {
+    _push(const PlanningScreen());
+  }
+
+  void _ouvrirMesMedicaments() {
+    _push(const MedicamentListScreen());
+  }
+
+  void _ouvrirStatistiques() {
+    _push(const StatistiquesScreen());
+  }
+
+  void _ouvrirNotifications() {
+    if (widget.onNotifications != null) {
+      widget.onNotifications!();
+      return;
+    }
+
+    _push(const NotificationsScreen());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: SeniorModeController.isSenior,
+      builder: (context, modeSenior, _) {
+        final media = MediaQuery.of(context);
+
+        return MediaQuery(
+          data: media.copyWith(
+            textScaler: modeSenior
+                ? TextScaler.linear(media.textScaler.scale(1.2))
+                : media.textScaler,
+          ),
+          child: Scaffold(
+            backgroundColor: background,
+            body: SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _header(),
+
+                    const SizedBox(height: 8),
+
+                    Text(
+                      'home_greeting'.tr(args: [widget.userName]),
+                      style: const TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.bold,
+                        color: green,
+                      ),
+                    ),
+
+                    Text(
+                      'home_health_message'.tr(),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: grey,
+                      ),
+                    ),
+
+                    const SizedBox(height: 18),
+
+                    _prochainePriseCard(),
+
+                    const SizedBox(height: 10),
+
+                    _ajouterButton(),
+
+                    const SizedBox(height: 16),
+
+                    Row(
+                      children: [
+                        const Icon(Icons.dashboard, color: green, size: 20),
+                        const SizedBox(width: 6),
+                        Text(
+                          'home_features'.tr(),
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: textColor,
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 10),
+
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _featureCard(
+                            Icons.medication_outlined,
+                            'home_medicines'.tr(),
+                            'home_view_treatments'.tr(),
+                            onTap: _ouvrirMesMedicaments,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _featureCard(
+                            Icons.calendar_month,
+                            'home_planning'.tr(),
+                            'home_dose_schedule'.tr(),
+                            onTap: _ouvrirPlanning,
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 10),
+
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _featureCard(
+                            Icons.qr_code_scanner,
+                            'home_qr_code'.tr(),
+                            'home_scan_medicine'.tr(),
+                            onTap: () => _push(const ScannerScreen()),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _featureCard(
+                            Icons.bar_chart,
+                            'home_statistics'.tr(),
+                            'home_dose_tracking'.tr(),
+                            onTap: _ouvrirStatistiques,
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 10),
+
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _featureCard(
+                            Icons.picture_as_pdf,
+                            'home_pdf_report'.tr(),
+                            'home_generate_report'.tr(),
+                            iconColor: Colors.red,
+                            onTap: () {
+                              _push(const RapportPdfScreen());
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(child: _seniorCard()),
+                      ],
+                    ),
+
+                    const SizedBox(height: 18),
+
+                    _rapportSuivi(),
+                  ],
+                ),
+              ),
+            ),
+            bottomNavigationBar: _bottomNav(),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _header() {
+    return Row(
+      children: [
+        Image.asset(
+          'assets/images/logins.png',
+          width: 56,
+          height: 56,
+          errorBuilder: (_, __, ___) => Container(
+            width: 40,
+            height: 40,
+            decoration: const BoxDecoration(
+              color: green,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.medication, color: Colors.white, size: 22),
+          ),
+        ),
+
+        const SizedBox(width: 8),
+
+        const Text(
+          'MediTrack',
+          style: TextStyle(
+            fontSize: 23,
+            fontWeight: FontWeight.bold,
+            color: green,
+          ),
+        ),
+
+        const Spacer(),
+
+        IconButton(
+          tooltip: 'notifications'.tr(),
+          onPressed: _ouvrirNotifications,
+          icon: const Icon(
+            Icons.notifications_none,
+            color: textColor,
+            size: 30,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _prochainePriseCard() {
+    return AnimatedBuilder(
+      animation: MedicamentStore.instance,
+      builder: (context, _) {
+        final items = MedicamentStore.instance.items;
+
+        final MedicamentItem? first = items.isEmpty ? null : items.first;
+
+        final String nom = first == null
+            ? 'home_no_medicine'.tr()
+            : (first.dosage.isEmpty
+                  ? first.nom
+                  : '${first.nom} ${first.dosage}');
+
+        final String detail = first == null
+            ? 'home_add_first_treatment'.tr()
+            : (first.prochainePrise == null
+                  ? 'home_no_scheduled_dose'.tr()
+                  : 'home_today_dose'.tr(
+                      args: [first.prochainePrise.toString()],
+                    ));
+
+        final bool aPrendre = first?.prochainePrise != null;
+
+        return Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: Icon(Icons.medication_outlined, color: green, size: 27),
+              ),
+
+              const SizedBox(width: 8),
+
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'home_next_dose'.tr(),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: textColor,
+                      ),
+                    ),
+
+                    Text(
+                      nom,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: textColor,
+                      ),
+                    ),
+
+                    const SizedBox(height: 5),
+
+                    Text(
+                      detail,
+                      style: const TextStyle(fontSize: 11, color: Colors.grey),
+                    ),
+                  ],
+                ),
+              ),
+
+              if (aPrendre)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFDDF3EA),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    'home_to_take'.tr(),
+                    style: const TextStyle(color: green, fontSize: 10),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _ajouterButton() {
+    return Material(
+      color: darkGreen,
+      borderRadius: BorderRadius.circular(11),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(11),
+        onTap: _ouvrirAjouterMedicament,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.arrow_forward_ios,
+                size: 16,
+                color: Colors.white,
+              ),
+
+              Expanded(
+                child: Column(
+                  children: [
+                    Text(
+                      'home_add_medicine'.tr(),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+
+                    Text(
+                      'home_add_new_treatment'.tr(),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const Icon(
+                Icons.add_circle_outline,
+                size: 24,
+                color: Colors.white,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _rapportSuivi() {
+    return ListenableBuilder(
+      listenable: PriseStore.instance,
+      builder: (context, _) {
+        final store = PriseStore.instance;
+
+        final int taux = store.tauxObservance.clamp(0, 100);
+
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                'home_tracking_report'.tr(),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: textColor,
+                ),
+              ),
+
+              const SizedBox(height: 8),
+
+              Row(
+                children: [
+                  Container(
+                    width: 58,
+                    height: 58,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: const Color(0xFFE5F5EF),
+                      border: Border.all(
+                        color: const Color(0xFFBCE6D5),
+                        width: 2,
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.favorite_border,
+                      color: green,
+                      size: 30,
+                    ),
+                  ),
+
+                  const SizedBox(width: 12),
+
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '$taux %',
+                          style: const TextStyle(
+                            color: green,
+                            fontSize: 19,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+
+                        Text(
+                          'home_effective_dose_rate'.tr(),
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: textColor,
+                          ),
+                        ),
+
+                        const SizedBox(height: 7),
+
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: LinearProgressIndicator(
+                            value: taux / 100,
+                            minHeight: 6,
+                            backgroundColor: const Color(0xFFEAF0ED),
+                            valueColor: const AlwaysStoppedAnimation<Color>(
+                              green,
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 4),
+
+                        Text(
+                          'home_doses_count'.tr(
+                            args: [
+                              store.nbReussies.toString(),
+                              store.nbTotal.toString(),
+                            ],
+                          ),
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: textColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _bottomNav() {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+      height: 38,
+      padding: const EdgeInsets.symmetric(horizontal: 3),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          _navItem(
+            icon: Icons.home_outlined,
+            label: 'home'.tr(),
+            index: 0,
+            currentIndex: 0,
+          ),
+          _navItem(
+            icon: Icons.medication_outlined,
+            label: 'medication'.tr(),
+            index: 1,
+            currentIndex: 0,
+          ),
+          _navItem(
+            icon: Icons.calendar_month_outlined,
+            label: 'history'.tr(),
+            index: 2,
+            currentIndex: 0,
+          ),
+          _navItem(
+            icon: Icons.person_outline,
+            label: 'profile'.tr(),
+            index: 3,
+            currentIndex: 0,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _navItem({
+    required IconData icon,
+    required String label,
+    required int index,
+    required int currentIndex,
+  }) {
+    final selected = index == currentIndex;
+
+    return Expanded(
+      child: InkWell(
+        onTap: () {
+          if (selected) return;
+
+          Navigator.of(context).popUntil((route) => route.isFirst);
+
+          switch (index) {
+            case 1:
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const MedicamentListScreen()),
+              );
+              break;
+
+            case 2:
+              Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => HistoriqueScreen()));
+              break;
+
+            case 3:
+              Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const ProfileScreen()));
+              break;
+          }
+        },
+        borderRadius: BorderRadius.circular(10),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 14,
+              color: selected
+                  ? const Color(0xFF1F7A52)
+                  : const Color(0xFF8C9691),
+            ),
+
+            const SizedBox(height: 1),
+
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 7.5,
+                color: selected
+                    ? const Color(0xFF1F7A52)
+                    : const Color(0xFF8C9691),
+                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+              ),
+            ),
+
+            const SizedBox(height: 2),
+
+            Container(
+              width: 20,
+              height: 2,
+              decoration: BoxDecoration(
+                color: selected ? const Color(0xFF1F7A52) : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _featureCard(
+    IconData icon,
+    String title,
+    String subtitle, {
+    Color iconColor = green,
+    VoidCallback? onTap,
+  }) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          height: 76,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          child: Row(
+            children: [
+              Icon(icon, color: iconColor, size: 22),
+
+              const SizedBox(width: 6),
+
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: textColor,
+                      ),
+                    ),
+
+                    const SizedBox(height: 4),
+
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF1E5A8A),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const Icon(Icons.chevron_right, color: darkGreen, size: 20),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _seniorCard() {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: green.withOpacity(0.2)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.accessibility_new, color: green, size: 24),
+
+          const SizedBox(width: 8),
+
+          Expanded(
+            child: Text(
+              'senior_mode'.tr(),
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: textColor,
+              ),
+            ),
+          ),
+
+          Transform.scale(
+            scale: 0.75,
+            child: Switch(
+              value: seniorMode,
+              activeColor: green,
+              onChanged: (value) {
+                setState(() {
+                  seniorMode = value;
+                });
+
+                SeniorModeController.activer(value);
+                widget.onSeniorChanged?.call(value);
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
