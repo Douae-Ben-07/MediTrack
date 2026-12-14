@@ -171,7 +171,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                               )
                             : ListView.separated(
                                 itemCount: liste.length,
-                                separatorBuilder: (_, __) =>
+                                separatorBuilder: (_, _) =>
                                     SizedBox(height: senior ? 22 : 14),
                                 itemBuilder: (_, i) =>
                                     PriseCard(prise: liste[i], senior: senior),
@@ -477,7 +477,9 @@ class PriseStore extends ChangeNotifier {
         final label = dosage.isEmpty ? medNom : '$medNom ($dosage)';
         final statut = _mapStatut('${row['statut'] ?? 'PRIS'}');
 
-        loaded.add(Prise(date: dt.toLocal(), medicament: label, statut: statut));
+        loaded.add(
+          Prise(date: dt.toLocal(), medicament: label, statut: statut),
+        );
       }
 
       _prises
