@@ -4,16 +4,31 @@ import 'package:flutter_tts/flutter_tts.dart';
 class TtsService {
   TtsService._internal();
 
+  /// Instance unique. Tous les appels (TtsService() ou TtsService.instance)
+  /// utilisent le même objet, donc la même langue.
   static final TtsService instance = TtsService._internal();
 
-  // Garder le constructeur public si d'autres fichiers appellent TtsService()
-  TtsService();
+  /// Garde la compatibilité avec les fichiers qui appellent TtsService().
+  factory TtsService() => instance;
 
   final FlutterTts flutterTts = FlutterTts();
 
   bool isInitialized = false;
   bool isSpeaking = false;
   String currentLanguage = 'fr-FR';
+
+  /// Convertit le code de langue de l'application ('fr', 'en', 'ar')
+  /// en code TTS ('fr-FR', 'en-US', 'ar-SA').
+  static String codeTts(String langue) {
+    switch (langue) {
+      case 'ar':
+        return 'ar-SA';
+      case 'en':
+        return 'en-US';
+      default:
+        return 'fr-FR';
+    }
+  }
 
   Future<void> init() async {
     if (isInitialized) {
@@ -46,12 +61,18 @@ class TtsService {
     isInitialized = true;
   }
 
+  /// Accepte 'fr' / 'en' / 'ar' ou directement 'fr-FR' / 'en-US' / 'ar-SA'.
   Future<void> changeLanguage(String languageCode) async {
     if (!isInitialized) {
       await init();
     }
-    currentLanguage = languageCode;
-    await flutterTts.setLanguage(languageCode);
+
+    final code = languageCode.contains('-')
+        ? languageCode
+        : codeTts(languageCode);
+
+    currentLanguage = code;
+    await flutterTts.setLanguage(code);
   }
 
   Future<void> speak(String text) async {
@@ -77,14 +98,12 @@ class TtsService {
     String message;
 
     if (currentLanguage == 'ar-SA') {
-      message =
-          'تذكير : حان وقت تناول الدواء $nomMedicament، الجرعة $dose';
+      message = 'تذكير : حان وقت تناول الدواء $nomMedicament، الجرعة $dose';
     } else if (currentLanguage == 'en-US') {
       message =
           'Reminder: Please take your medicine $nomMedicament, dose $dose';
     } else {
-      message =
-          'Rappel : Prenez votre médicament $nomMedicament, dose $dose';
+      message = 'Rappel : Prenez votre médicament $nomMedicament, dose $dose';
     }
 
     await speak(message);
