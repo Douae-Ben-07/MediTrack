@@ -194,7 +194,6 @@ class MedicamentStore extends ChangeNotifier {
     debugPrint(
       'MEDS = ${allMeds.map((m) => {'id': m['id'], 'nom': m['nom'], 'user_id': m['user_id']}).toList()}',
     );
-    // --- FIN DEBUG ---
 
     final rows = await DatabaseHelper.instance.getMedicamentsByUser(userId);
 
@@ -228,8 +227,6 @@ class MedicamentStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Retourne true si tout est OK, false si le médicament est sauvegardé
-  /// mais que les rappels n'ont pas pu être programmés.
   Future<bool> add(MedicamentItem item) async {
     final db = await DatabaseHelper.instance.database;
     final userId = await resolveActiveUserId(db);
@@ -293,7 +290,6 @@ class MedicamentStore extends ChangeNotifier {
             heur_prise: scheduled,
           );
 
-          // NOUVEAU : alarme "dose manquée" (heure de prise + délai max)
           await MissedDoseAlarm.schedule(
             traitementId: tid,
             heurePrevue: scheduled,
