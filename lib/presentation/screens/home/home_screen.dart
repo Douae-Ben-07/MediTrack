@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 
+import '../../../data/database_helper.dart';
+
 import 'package:meditrack/services/dose_watcher.dart';
 import 'package:meditrack/presentation/notification/notification_screen.dart'
     show NotificationInboxStore, NotificationsScreen;
@@ -170,6 +172,106 @@ class _HomeScreenState extends State<HomeScreen> {
     }).toList();
   }
 
+  // Supprimer un traitement complet : dans cette application, un traitement
+  // affiché dans la liste est un groupe de médicaments partageant le même nom.
+  // On supprime donc chaque médicament du groupe dans une seule transaction.
+  Future<bool> _supprimerTraitement(TreatmentGroupViewData treatment) async {
+    try {
+      // Garder la possibilité d'utiliser une fonction Data fournie par l'écran parent.
+      if (widget.onDeleteTreatmentRequested != null) {
+        final deleted = await widget.onDeleteTreatmentRequested!(treatment);
+        if (deleted) await MedicamentStore.instance.load(force: true);
+        return deleted;
+      }
+
+      final ids = treatment.medications
+          .map((medication) => medication.id)
+          .whereType<int>()
+          .toSet()
+          .toList();
+
+      if (ids.isEmpty || ids.length != treatment.medications.length) {
+        throw StateError('Identifiant médicament manquant pour ce traitement.');
+      }
+
+      final db = await DatabaseHelper.instance.database;
+      await db.transaction((txn) async {
+        for (final id in ids) {
+          final count = await txn.delete(
+            'medicaments',
+            where: 'id = ?',
+            whereArgs: [id],
+          );
+          if (count != 1) {
+            throw StateError('Impossible de supprimer le médicament $id.');
+          }
+        }
+      });
+
+      await MedicamentStore.instance.load(force: true);
+      return true;
+    } catch (error) {
+      debugPrint('Erreur suppression traitement: $error');
+      return false;
+    }
+  }
+
+  // Supprimer un seul médicament depuis le détail d'un traitement.
+  Future<bool> _supprimerMedicament(
+    TreatmentGroupViewData treatment,
+    MedicamentItem medication,
+  ) async {
+    try {
+      if (widget.onDeleteMedicationRequested != null) {
+        final deleted = await widget.onDeleteMedicationRequested!(
+          treatment,
+          medication,
+        );
+        if (deleted) await MedicamentStore.instance.load(force: true);
+        return deleted;
+      }
+
+      final id = medication.id;
+      if (id == null) {
+        throw StateError('Identifiant du médicament introuvable.');
+      }
+
+      final count = await DatabaseHelper.instance.deleteMedicament(id);
+      if (count != 1) return false;
+
+      await MedicamentStore.instance.load(force: true);
+      return true;
+    } catch (error) {
+      debugPrint('Erreur suppression médicament: $error');
+      return false;
+    }
+  }
+
+  Future<bool> _modifierMedicament(
+    TreatmentGroupViewData treatment,
+    MedicamentItem medication,
+    Map<String, String> updatedData,
+  ) async {
+    final id = medication.id;
+    if (id == null) return false;
+
+    try {
+      final saved = await DatabaseHelper.instance.updateMedicamentComplet(
+        medicamentId: id,
+        data: updatedData,
+      );
+
+      if (saved) {
+        await MedicamentStore.instance.load(force: true);
+      }
+
+      return saved;
+    } catch (e) {
+      debugPrint('Erreur modification médicament: $e');
+      rethrow;
+    }
+  }
+
   // Charger les médicaments et ouvrir la liste des traitements.
   Future<void> _ouvrirTraitements() async {
     await MedicamentStore.instance.load(force: true);
@@ -184,9 +286,10 @@ class _HomeScreenState extends State<HomeScreen> {
         onAddTreatment: () {
           _ajouterMedicamentDepuisTraitements();
         },
-        onDeleteRequested: widget.onDeleteTreatmentRequested,
-        onDeleteMedicationRequested: widget.onDeleteMedicationRequested,
-        onUpdateMedicationRequested: widget.onUpdateMedicationRequested,
+        onDeleteRequested: _supprimerTraitement,
+        onDeleteMedicationRequested: _supprimerMedicament,
+        onUpdateMedicationRequested:
+            widget.onUpdateMedicationRequested ?? _modifierMedicament,
       ),
     );
   }

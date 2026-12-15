@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
@@ -66,6 +67,7 @@ class DatabaseHelper {
         forme TEXT NOT NULL,
         stock_actuel INTEGER NOT NULL,
         stock_seuil INTEGER NOT NULL,
+        nom_traitement TEXT,
         date_debut TEXT,
         date_fin TEXT,
         contact_urgence TEXT,
@@ -116,6 +118,14 @@ class DatabaseHelper {
         .map((r) => (r['name'] ?? '').toString())
         .toSet();
 
+    // Colonne utilisée par le formulaire d'ajout du médicament.
+    // Elle est ajoutée aussi aux bases déjà installées.
+    if (!medicamentCols.contains('nom_traitement')) {
+      await db.execute(
+        'ALTER TABLE medicaments ADD COLUMN nom_traitement TEXT',
+      );
+    }
+
     if (!medicamentCols.contains('date_debut')) {
       await db.execute('ALTER TABLE medicaments ADD COLUMN date_debut TEXT');
     }
@@ -137,9 +147,7 @@ class DatabaseHelper {
       await db.execute('ALTER TABLE traitements ADD COLUMN cree_le TEXT');
     }
     if (!traitementCols.contains('nomTraitement')) {
-      await db.execute(
-        'ALTER TABLE traitements ADD COLUMN nomTraitement TEXT',
-      );
+      await db.execute('ALTER TABLE traitements ADD COLUMN nomTraitement TEXT');
     }
 
     // Si une ancienne colonne "nom" existait avant la migration, on récupère sa valeur.
@@ -278,6 +286,120 @@ class DatabaseHelper {
     );
   }
 
+  Future<bool> updateMedicamentComplet({
+    required int medicamentId,
+    required Map<String, String> data,
+  }) async {
+    final db = await instance.database;
+
+    final heures = (data['heures'] ?? '')
+        .split('|')
+        .map((h) => h.trim())
+        .where((h) => h.isNotEmpty)
+        .toList();
+
+    if (heures.isEmpty) return false;
+
+    final frequence = int.tryParse(data['frequence'] ?? '') ?? 1;
+
+    if (frequence < 1 || heures.length != frequence) {
+      return false;
+    }
+
+    return await db.transaction((txn) async {
+      final medicaments = await txn.query(
+        'medicaments',
+        where: 'id = ?',
+        whereArgs: [medicamentId],
+        limit: 1,
+      );
+
+      if (medicaments.isEmpty) return false;
+
+      final updated = await txn.update(
+        'medicaments',
+        {
+          'nom': data['nom']?.trim() ?? '',
+          'dosage': data['dosage']?.trim() ?? '',
+          'forme': data['forme']?.trim() ?? '',
+          'stock_actuel': int.tryParse(data['quantite'] ?? '') ?? 0,
+          'stock_seuil': int.tryParse(data['seuil'] ?? '') ?? 0,
+          'date_debut': (data['dateDebut'] ?? '').trim().isEmpty
+              ? null
+              : data['dateDebut']!.trim(),
+          'date_fin': (data['dateFin'] ?? '').trim().isEmpty
+              ? null
+              : data['dateFin']!.trim(),
+          'contact_urgence': (data['contact'] ?? '').trim().isEmpty
+              ? null
+              : data['contact']!.trim(),
+        },
+        where: 'id = ?',
+        whereArgs: [medicamentId],
+      );
+
+      if (updated == 0) return false;
+
+      final anciens = await txn.query(
+        'traitements',
+        where: 'medicament_id = ?',
+        whereArgs: [medicamentId],
+        orderBy: 'id ASC',
+      );
+
+      for (int i = 0; i < heures.length; i++) {
+        final traitementData = {
+          'heure_prise': heures[i],
+          'frequence': '${frequence}x/jour',
+        };
+
+        if (i < anciens.length) {
+          await txn.update(
+            'traitements',
+            traitementData,
+            where: 'id = ?',
+            whereArgs: [anciens[i]['id']],
+          );
+        } else {
+          await txn.insert('traitements', {
+            ...traitementData,
+            'medicament_id': medicamentId,
+            'nomTraitement': medicaments.first['nom'],
+            'cree_le': DateTime.now().toIso8601String(),
+          });
+        }
+      }
+
+      if (anciens.length > heures.length) {
+        for (int i = heures.length; i < anciens.length; i++) {
+          final traitementId = anciens[i]['id'] as int;
+
+          final logs = await txn.query(
+            'prises_log',
+            columns: ['id'],
+            where: 'traitement_id = ?',
+            whereArgs: [traitementId],
+            limit: 1,
+          );
+
+          if (logs.isNotEmpty) {
+            throw Exception(
+              'Impossible de supprimer un horaire qui possède un historique.',
+            );
+          }
+
+          await txn.delete(
+            'traitements',
+            where: 'id = ?',
+            whereArgs: [traitementId],
+          );
+        }
+      }
+
+      return true;
+    });
+  }
+
   Future<int> deleteMedicament(int id) async {
     final db = await instance.database;
 
@@ -350,10 +472,6 @@ class DatabaseHelper {
 
     return await db.delete('traitements', where: 'id = ?', whereArgs: [id]);
   }
-
-  // ==========================================
-  // OUTILS DE DATE
-  // ==========================================
 
   DateTime? _parseDateFr(String? s) {
     if (s == null || s.isEmpty) return null;
