@@ -487,9 +487,7 @@ class PriseStore extends ChangeNotifier {
         ..addAll(loaded);
       _loaded = true;
       notifyListeners();
-    } catch (_) {
-      // Y-b-q-a _prises li f-la mémoire ila kan chi mouchkil f-l-q-r-a-y-a
-    }
+    } catch (_) {}
   }
 
   bool estPrise(String medicament, DateTime date) {
@@ -540,15 +538,13 @@ class PriseStore extends ChangeNotifier {
       }
 
       if (resolvedTraitId != null) {
-        await db.insert('historique_prises', {
+        await db.insert('prises_log', {
           'traitement_id': resolvedTraitId,
           'date_heure': prise.date.toIso8601String(),
           'statut': _toDbStatut(prise.statut),
         });
       }
-    } catch (_) {
-      // Ma y-b-l-o-k-i-ch l-UI ila table smiytha m-b-d-l-a
-    }
+    } catch (_) {}
   }
 
   void supprimer(DateTime date, String medicament) {
