@@ -261,7 +261,7 @@ class _HomeScreenState extends State<HomeScreen> {
           'assets/images/logins.png',
           width: 56,
           height: 56,
-          errorBuilder: (_, __, ___) => Container(
+          errorBuilder: (_, _, _) => Container(
             width: 40,
             height: 40,
             decoration: const BoxDecoration(
@@ -779,7 +779,7 @@ class _HomeScreenState extends State<HomeScreen> {
             scale: 0.75,
             child: Switch(
               value: seniorMode,
-              activeColor: green,
+              activeThumbColor: green,
               onChanged: (value) {
                 setState(() {
                   seniorMode = value;
