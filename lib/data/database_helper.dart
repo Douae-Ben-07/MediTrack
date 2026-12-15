@@ -1,5 +1,4 @@
 import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
@@ -8,8 +7,15 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
 
+  // ==========================================================
+  //  VALEURS NORMALES (pour tester vite : 1 / 2 / 3)
+  // ==========================================================
+
   /// Au-delà de ce délai après l'heure prévue, la prise est "en retard".
   static const int toleranceALHeureMinutes = 5;
+
+  /// Au-delà de ce délai, la dose est "manquée" (+ SMS d'urgence).
+  static const int delaiMaxMinutes = 30;
 
   /// Marge avant que le rattrapage marque une dose comme manquée
   /// (laisse le temps à l'alarme / DoseWatcher d'envoyer le SMS).
@@ -29,7 +35,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 3,
+      version: 4,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -71,6 +77,7 @@ class DatabaseHelper {
       CREATE TABLE traitements(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         medicament_id INTEGER NOT NULL,
+        nomTraitement TEXT,
         heure_prise TEXT NOT NULL,
         frequence TEXT NOT NULL,
         cree_le TEXT,
@@ -129,6 +136,21 @@ class DatabaseHelper {
     if (!traitementCols.contains('cree_le')) {
       await db.execute('ALTER TABLE traitements ADD COLUMN cree_le TEXT');
     }
+    if (!traitementCols.contains('nomTraitement')) {
+      await db.execute(
+        'ALTER TABLE traitements ADD COLUMN nomTraitement TEXT',
+      );
+    }
+
+    // Si une ancienne colonne "nom" existait avant la migration, on récupère sa valeur.
+    if (traitementCols.contains('nom')) {
+      await db.execute('''
+        UPDATE traitements
+        SET nomTraitement = nom
+        WHERE (nomTraitement IS NULL OR TRIM(nomTraitement) = '')
+          AND nom IS NOT NULL AND TRIM(nom) != ''
+      ''');
+    }
 
     // Les anciens traitements comptent à partir de maintenant
     // (pas de doses "manquées" rétroactives).
@@ -136,6 +158,15 @@ class DatabaseHelper {
       'UPDATE traitements SET cree_le = ? WHERE cree_le IS NULL',
       [DateTime.now().toIso8601String()],
     );
+
+    // Les anciens traitements reprennent le nom de leur médicament.
+    await db.execute('''
+      UPDATE traitements
+      SET nomTraitement = (
+        SELECT m.nom FROM medicaments m WHERE m.id = traitements.medicament_id
+      )
+      WHERE nomTraitement IS NULL OR TRIM(nomTraitement) = ''
+    ''');
 
     final priseInfo = await db.rawQuery('PRAGMA table_info(prises_log)');
     final priseCols = priseInfo
@@ -181,6 +212,22 @@ class DatabaseHelper {
       'users',
       where: 'username = ? AND password = ?',
       whereArgs: [username, password],
+    );
+
+    if (res.isNotEmpty) return res.first;
+    return null;
+  }
+
+  /// Retrouve un utilisateur sans mot de passe
+  /// (sert à restaurer la session "Se souvenir de moi").
+  Future<Map<String, dynamic>?> getUserByUsername(String username) async {
+    final db = await instance.database;
+
+    final res = await db.query(
+      'users',
+      where: 'LOWER(username) = LOWER(?)',
+      whereArgs: [username.trim()],
+      limit: 1,
     );
 
     if (res.isNotEmpty) return res.first;
@@ -261,6 +308,28 @@ class DatabaseHelper {
     final data = Map<String, dynamic>.from(row);
     data.putIfAbsent('cree_le', () => DateTime.now().toIso8601String());
 
+    // Compatibilité si un appelant passe encore 'nom'.
+    if ((data['nomTraitement'] == null ||
+            '${data['nomTraitement']}'.trim().isEmpty) &&
+        data['nom'] != null &&
+        '${data['nom']}'.trim().isEmpty == false) {
+      data['nomTraitement'] = data['nom'];
+    }
+    data.remove('nom');
+
+    // Sans nomTraitement fourni, le traitement prend le nom du médicament.
+    if (data['nomTraitement'] == null ||
+        '${data['nomTraitement']}'.trim().isEmpty) {
+      final med = await db.query(
+        'medicaments',
+        columns: ['nom'],
+        where: 'id = ?',
+        whereArgs: [data['medicament_id']],
+        limit: 1,
+      );
+      if (med.isNotEmpty) data['nomTraitement'] = med.first['nom'];
+    }
+
     return await db.insert('traitements', data);
   }
 
@@ -310,7 +379,6 @@ class DatabaseHelper {
     return DateTime(jour.year, jour.month, jour.day, hh, mm);
   }
 
-  /// Heure prévue de la dose qu'on est en train de valider.
   /// Si on valide juste après minuit une dose du soir, c'est celle d'hier.
   DateTime _datePrevuePourValidation(String heurePrise, DateTime maintenant) {
     var prevue = _construireDatePrevue(heurePrise, maintenant);
@@ -332,9 +400,10 @@ class DatabaseHelper {
   Future<bool> validerPrise({
     required int traitementId,
     String statut = 'PRIS',
-    int tempsRetardMax = 30,
+    int? tempsRetardMax,
   }) async {
     final db = await instance.database;
+    final delai = tempsRetardMax ?? delaiMaxMinutes;
 
     return await db.transaction((txn) async {
       final traitements = await txn.query(
@@ -343,7 +412,10 @@ class DatabaseHelper {
         whereArgs: [traitementId],
       );
 
-      if (traitements.isEmpty) return false;
+      if (traitements.isEmpty) {
+        debugPrint('validerPrise: traitementId=$traitementId introuvable');
+        return false;
+      }
 
       final traitement = traitements.first;
       final medicamentId = traitement['medicament_id'] as int;
@@ -366,7 +438,13 @@ class DatabaseHelper {
           existantes.isNotEmpty &&
           '${existantes.first['statut']}'.toUpperCase() == 'MANQUE';
 
-      if (existantes.isNotEmpty && !etaitManquee) return false;
+      if (existantes.isNotEmpty && !etaitManquee) {
+        debugPrint(
+          'validerPrise: prise déjà enregistrée '
+          '(${existantes.first['statut']}) pour traitementId=$traitementId',
+        );
+        return false;
+      }
 
       var normalized = statut.toUpperCase();
 
@@ -378,7 +456,6 @@ class DatabaseHelper {
 
       final consommeStock = normalized == 'PRIS' || normalized == 'RETARD';
 
-      // Le stock diminue uniquement si le médicament a été pris.
       if (consommeStock) {
         final updated = await txn.rawUpdate(
           '''
@@ -389,7 +466,13 @@ class DatabaseHelper {
           [medicamentId],
         );
 
-        if (updated == 0) return false;
+        if (updated == 0) {
+          debugPrint(
+            'validerPrise: stock_actuel <= 0 ou '
+            'medicamentId=$medicamentId introuvable',
+          );
+          return false;
+        }
       }
 
       if (etaitManquee) {
@@ -407,7 +490,7 @@ class DatabaseHelper {
         'date_heure': maintenant.toIso8601String(),
         'date_prevue': prevueIso,
         'statut': normalized,
-        'temps_retard_max': tempsRetardMax,
+        'temps_retard_max': delai,
       }, conflictAlgorithm: ConflictAlgorithm.ignore);
 
       if (logId == 0) {
@@ -433,10 +516,11 @@ class DatabaseHelper {
   /// (donc une seule fois : sert aussi à n'envoyer le SMS qu'une fois).
   Future<bool> enregistrerDoseManquee({
     required int traitementId,
-    int tempsRetardMax = 30,
+    int? tempsRetardMax,
     DateTime? datePrevue,
   }) async {
     final db = await instance.database;
+    final delai = tempsRetardMax ?? delaiMaxMinutes;
 
     return await db.transaction((txn) async {
       final traitements = await txn.query(
@@ -466,7 +550,7 @@ class DatabaseHelper {
         'date_heure': DateTime.now().toIso8601String(),
         'date_prevue': prevue.toIso8601String(),
         'statut': 'MANQUE',
-        'temps_retard_max': tempsRetardMax,
+        'temps_retard_max': delai,
       }, conflictAlgorithm: ConflictAlgorithm.ignore);
 
       return id != 0;
@@ -477,10 +561,11 @@ class DatabaseHelper {
   /// (utile si l'app/l'alarme n'a pas tourné). Retourne le nombre ajouté.
   Future<int> rattraperDosesManquees(
     int userId, {
-    int tempsRetardMax = 30,
+    int? tempsRetardMax,
     int joursMax = 30,
   }) async {
     final db = await instance.database;
+    final delai = tempsRetardMax ?? delaiMaxMinutes;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     var ajoutees = 0;
@@ -515,18 +600,18 @@ class DatabaseHelper {
           if (prevue.isBefore(creeLe)) continue;
 
           final limite = prevue.add(
-            Duration(minutes: tempsRetardMax + margeRattrapageMinutes),
+            Duration(minutes: delai + margeRattrapageMinutes),
           );
           if (now.isBefore(limite)) continue;
 
           final id = await txn.insert('prises_log', {
             'traitement_id': tid,
             'date_heure': prevue
-                .add(Duration(minutes: tempsRetardMax))
+                .add(Duration(minutes: delai))
                 .toIso8601String(),
             'date_prevue': prevue.toIso8601String(),
             'statut': 'MANQUE',
-            'temps_retard_max': tempsRetardMax,
+            'temps_retard_max': delai,
           }, conflictAlgorithm: ConflictAlgorithm.ignore);
 
           if (id != 0) ajoutees++;
@@ -544,10 +629,11 @@ class DatabaseHelper {
   Future<int> insertPriseLog(
     int traitementId,
     String statut, {
-    int tempsRetardMax = 30,
+    int? tempsRetardMax,
     DateTime? dateHeure,
   }) async {
     final db = await instance.database;
+    final delai = tempsRetardMax ?? delaiMaxMinutes;
 
     return await db.transaction((txn) async {
       final traitements = await txn.query(
@@ -569,7 +655,7 @@ class DatabaseHelper {
         'date_heure': evenement.toIso8601String(),
         'date_prevue': prevue.toIso8601String(),
         'statut': statut.toUpperCase(),
-        'temps_retard_max': tempsRetardMax,
+        'temps_retard_max': delai,
       }, conflictAlgorithm: ConflictAlgorithm.ignore);
     });
   }
@@ -596,7 +682,6 @@ class DatabaseHelper {
   ) async {
     final db = await instance.database;
 
-    // Les doses oubliées doivent apparaître même si l'alarme n'a pas tourné.
     try {
       await rattraperDosesManquees(userId);
     } catch (e) {
@@ -614,6 +699,7 @@ class DatabaseHelper {
         p.temps_retard_max,
         m.nom AS medicament_nom,
         m.dosage,
+        t.nomTraitement AS traitement_nom,
         t.heure_prise
       FROM prises_log p
       INNER JOIN traitements t ON p.traitement_id = t.id
