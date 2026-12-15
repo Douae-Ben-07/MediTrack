@@ -83,7 +83,6 @@
 
   "medicine_added_successfully": "Medicine added successfully",
   "medicaments_title": "Medicines",
-  "manage_treatments_subtitle": "Easily manage your treatments",
   "search_medicine_hint": "Search for a medicine...",
   "no_medicine_added": "No medicine added.",
   "no_medicine_found": "No medicine found.",
@@ -167,7 +166,7 @@
   "notifications_empty_description": "Your notifications will appear here.",
   "notifications_new": "New",
   "notifications_nav_home": "Home",
-  "notifications_nav_medicines": "Medicines",
+
   "notifications_nav_history": "History",
   "notifications_nav_profile": "Profile",
   "notifications_profile_soon": "Profile: Coming soon",
@@ -231,6 +230,21 @@
   "medication": "Medication",
   "history": "History",
   "profile": "Profile",
-  "notifications": "Notifications"
+  "notifications": "Notifications",
+  "treatments_title": "Treatments",
+  "manage_treatments_subtitle": "Manage your treatments easily",
+  "search_treatment_hint": "Search treatments...",
+  "no_treatments_added": "No treatments added yet",
+  "no_treatments_found": "No treatments found",
+  "press_plus_to_add_treatment": "Tap + to add a treatment",
+  "delete_treatment": "Delete",
+  "associated_treatment": "Associated treatment",
+  "treatment_name_label": "Treatment name",
+  "notifications_nav_medicines": "Treatments",
+  "treatment_add_callback_missing": "Connect this button to the treatment creation form.",
+  "treatment_delete_callback_missing": "Deletion must be connected to the delete function provided by the Data layer.",
+  "treatment_delete_error": "Error while deleting the treatment: {error}",
+  "medication_delete_callback_missing": "Medication deletion must be connected to the existing delete function in the Data layer.",
+  "medication_delete_error": "Error while deleting the medication: {error}"
 
 }

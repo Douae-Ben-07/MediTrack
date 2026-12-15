@@ -341,7 +341,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               child: Image.asset(
                 'assets/images/backgraoundcolor_b.png',
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
               ),
             ),
 
@@ -384,7 +384,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           'assets/images/logins.png',
                           width: 80,
                           height: 80,
-                          errorBuilder: (_, __, ___) => const Icon(
+                          errorBuilder: (_, _, _) => const Icon(
                             Icons.medication,
                             size: 60,
                             color: green,

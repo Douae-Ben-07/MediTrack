@@ -83,7 +83,7 @@
 
   "medicine_added_successfully": "تمت إضافة الدواء بنجاح",
   "medicaments_title": "الأدوية",
-  "manage_treatments_subtitle": "قم بإدارة علاجاتك بسهولة",
+
   "search_medicine_hint": "ابحث عن دواء...",
   "no_medicine_added": "لم تتم إضافة أي دواء.",
   "no_medicine_found": "لم يتم العثور على أي دواء.",
@@ -167,7 +167,7 @@
   "notifications_empty_description": "ستظهر إشعاراتك هنا.",
   "notifications_new": "جديد",
   "notifications_nav_home": "الرئيسية",
-  "notifications_nav_medicines": "الأدوية",
+ 
   "notifications_nav_history": "السجل",
   "notifications_nav_profile": "الملف الشخصي",
   "notifications_profile_soon": "الملف الشخصي: قريباً",
@@ -230,6 +230,21 @@
   "medication": "الأدوية",
   "history": "السجل",
   "profile": "الملف الشخصي",
-  "notifications": "الإشعارات"
+  "notifications": "الإشعارات",
+   "treatments_title": "العلاجات",
+  "manage_treatments_subtitle": "أدِر علاجاتك بسهولة",
+  "search_treatment_hint": "ابحث عن علاج...",
+  "no_treatments_added": "لم تتم إضافة أي علاج بعد",
+  "no_treatments_found": "لم يتم العثور على علاج",
+  "press_plus_to_add_treatment": "اضغط على + لإضافة علاج",
+  "delete_treatment": "حذف",
+  "associated_treatment": "العلاج المرتبط",
+  "treatment_name_label": "اسم العلاج",
+  "notifications_nav_medicines": "العلاجات",
+  "treatment_add_callback_missing": "يرجى ربط هذا الزر بنموذج إضافة علاج.",
+  "treatment_delete_callback_missing": "يجب ربط الحذف بوظيفة الحذف التي توفرها طبقة البيانات.",
+  "treatment_delete_error": "حدث خطأ أثناء حذف العلاج: {error}",
+  "medication_delete_callback_missing": "يجب ربط حذف الدواء بوظيفة الحذف الموجودة في طبقة البيانات.",
+  "medication_delete_error": "حدث خطأ أثناء حذف الدواء: {error}"
 }
 

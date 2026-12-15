@@ -5,7 +5,12 @@ import 'package:sqflite/sqflite.dart';
 import '../../../data/database_helper.dart';
 import '../../notification/notification_screen.dart';
 import '../../widgets/custom_button.dart' show SeniorModeController;
-import '../medicaments/medicament_list_screen.dart';
+import '../medicaments/add_medicament_screen.dart' show MedicamentItem;
+import '../medicaments/traitements_list_screen.dart'
+    show
+        TreatmentGroupViewData,
+        TreatmentsListScreen,
+        TreatmentMedicationUpdateCallback;
 import '../../profil/profile_screen.dart';
 
 const kBg = Color(0xFFEEF7F2);
@@ -33,7 +38,28 @@ class HistoriqueScreen extends StatefulWidget {
   final List<Prise>? prises;
   final VoidCallback? onBack;
 
-  const HistoriqueScreen({super.key, this.prises, this.onBack});
+  /// Treatment information is supplied by the app/Data layer.
+  final List<TreatmentGroupViewData> treatments;
+  final VoidCallback? onAddTreatment;
+  final Future<bool> Function(TreatmentGroupViewData treatment)?
+  onDeleteTreatmentRequested;
+  final Future<bool> Function(
+    TreatmentGroupViewData treatment,
+    MedicamentItem medication,
+  )?
+  onDeleteMedicationRequested;
+  final TreatmentMedicationUpdateCallback? onUpdateMedicationRequested;
+
+  const HistoriqueScreen({
+    super.key,
+    this.prises,
+    this.onBack,
+    this.treatments = const <TreatmentGroupViewData>[],
+    this.onAddTreatment,
+    this.onDeleteTreatmentRequested,
+    this.onDeleteMedicationRequested,
+    this.onUpdateMedicationRequested,
+  });
 
   @override
   State<HistoriqueScreen> createState() => _HistoriqueScreenState();
@@ -56,9 +82,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
       listenable: PriseStore.instance,
       builder: (context, _) {
         final source = widget.prises ?? PriseStore.instance.prises;
-
         final triees = [...source]..sort((a, b) => b.date.compareTo(a.date));
-
         final liste = _filtre == null
             ? triees
             : triees.where((p) => p.statut == _filtre).toList();
@@ -116,9 +140,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                           ),
                         ],
                       ),
-
                       SizedBox(height: senior ? 26 : 12),
-
                       SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
                         child: Row(
@@ -142,9 +164,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                           ],
                         ),
                       ),
-
                       SizedBox(height: senior ? 30 : 20),
-
                       Expanded(
                         child: liste.isEmpty
                             ? Center(
@@ -190,7 +210,6 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
 
   Widget _chip(String label, PriseStatus? valeur, bool senior) {
     final actif = _filtre == valeur;
-
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: GestureDetector(
@@ -248,19 +267,31 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
         onTap: () {
           if (selected) return;
 
-          Navigator.of(context).popUntil((route) => route.isFirst);
+          final navigator = Navigator.of(context);
+          navigator.popUntil((route) => route.isFirst);
 
           switch (index) {
             case 0:
               break;
             case 1:
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const MedicamentListScreen()),
+              navigator.push(
+                MaterialPageRoute(
+                  builder: (_) => TreatmentsListScreen(
+                    treatments: widget.treatments,
+                    onAddTreatment: widget.onAddTreatment,
+                    onDeleteRequested: widget.onDeleteTreatmentRequested,
+                    onDeleteMedicationRequested:
+                        widget.onDeleteMedicationRequested,
+                    onUpdateMedicationRequested:
+                        widget.onUpdateMedicationRequested,
+                  ),
+                ),
               );
               break;
             case 3:
-              Navigator.of(context)
-                  .push(MaterialPageRoute(builder: (_) => ProfileScreen()));
+              navigator.push(
+                MaterialPageRoute(builder: (_) => const ProfileScreen()),
+              );
               break;
           }
         },
@@ -321,13 +352,11 @@ class PriseCard extends StatelessWidget {
         icone = Icons.check;
         texte = 'dose_taken_status'.tr();
         break;
-
       case PriseStatus.oubliee:
         couleur = kRed;
         icone = Icons.close;
         texte = 'dose_missed_status'.tr();
         break;
-
       case PriseStatus.enRetard:
         couleur = kAmber;
         icone = Icons.priority_high;
@@ -359,9 +388,7 @@ class PriseCard extends StatelessWidget {
             backgroundColor: couleur,
             child: Icon(icone, color: Colors.white, size: senior ? 38 : 20),
           ),
-
           SizedBox(width: senior ? 22 : 14),
-
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -373,9 +400,7 @@ class PriseCard extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-
                 const SizedBox(height: 7),
-
                 Text(
                   prise.medicament,
                   style: TextStyle(
@@ -383,9 +408,7 @@ class PriseCard extends StatelessWidget {
                     color: Colors.black54,
                   ),
                 ),
-
                 const SizedBox(height: 10),
-
                 Row(
                   children: [
                     Icon(icone, size: senior ? 27 : 13, color: couleur),
@@ -487,7 +510,9 @@ class PriseStore extends ChangeNotifier {
         ..addAll(loaded);
       _loaded = true;
       notifyListeners();
-    } catch (_) {}
+    } catch (_) {
+      // Keep the screen usable if the history query is temporarily unavailable.
+    }
   }
 
   bool estPrise(String medicament, DateTime date) {
@@ -544,7 +569,9 @@ class PriseStore extends ChangeNotifier {
           'statut': _toDbStatut(prise.statut),
         });
       }
-    } catch (_) {}
+    } catch (_) {
+      // Database errors must not crash the history UI.
+    }
   }
 
   void supprimer(DateTime date, String medicament) {

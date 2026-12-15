@@ -22,6 +22,7 @@ class MedicamentItem {
     required this.forme,
     required this.stock,
     required this.seuil,
+    this.nomTraitement = '',
     this.prochainePrise,
     this.frequence = 1,
     this.heuresPrise = const [],
@@ -37,6 +38,9 @@ class MedicamentItem {
   final int stock;
   final int seuil;
 
+  // Nom du traitement associé au médicament.
+  final String nomTraitement;
+
   final String? prochainePrise;
   final int frequence;
   final List<String> heuresPrise;
@@ -50,9 +54,11 @@ class MedicamentItem {
     if (s == null || s.isEmpty) return null;
     final p = s.split('/');
     if (p.length != 3) return null;
+
     final j = int.tryParse(p[0]);
     final m = int.tryParse(p[1]);
     final a = int.tryParse(p[2]);
+
     if (j == null || m == null || a == null) return null;
     return DateTime(a, m, j);
   }
@@ -62,8 +68,10 @@ class MedicamentItem {
   bool get termine {
     final fin = dateFinDT;
     if (fin == null) return false;
+
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
+
     return today.isAfter(fin);
   }
 
@@ -82,6 +90,7 @@ class MedicamentItem {
     return MedicamentItem(
       id: int.tryParse(d['id'] ?? ''),
       nom: d['nom'] ?? '',
+      nomTraitement: (d['nomTraitement'] ?? '').trim(),
       dosage: d['dosage'] ?? '',
       forme: d['forme'] ?? '',
       stock: int.tryParse(d['quantite'] ?? '') ?? 0,
@@ -101,6 +110,7 @@ class MedicamentItem {
     String frequenceText = '1',
   }) {
     final freqInt = int.tryParse(frequenceText.split('x').first.trim()) ?? 1;
+
     final debut = (row['date_debut'] ?? '').toString().trim();
     final fin = (row['date_fin'] ?? '').toString().trim();
     final phone = (row['contact_urgence'] ?? '').toString().trim();
@@ -108,6 +118,7 @@ class MedicamentItem {
     return MedicamentItem(
       id: row['id'] as int?,
       nom: (row['nom'] ?? '').toString(),
+      nomTraitement: (row['nom_traitement'] ?? '').toString().trim(),
       dosage: (row['dosage'] ?? '').toString(),
       forme: (row['forme'] ?? '').toString(),
       stock: (row['stock_actuel'] as int?) ?? 0,
@@ -238,6 +249,7 @@ class MedicamentStore extends ChangeNotifier {
       'forme': item.forme,
       'stock_actuel': item.stock,
       'stock_seuil': item.seuil,
+      'nom_traitement': item.nomTraitement,
       'date_debut': item.dateDebut,
       'date_fin': item.dateFin,
       'contact_urgence': item.contact,
@@ -359,6 +371,7 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
   late final TextEditingController _nomCtrl;
   late final TextEditingController _dosageCtrl;
 
+  final _traitementCtrl = TextEditingController();
   final _quantiteCtrl = TextEditingController();
   final _seuilCtrl = TextEditingController();
   final _contactCtrl = TextEditingController();
@@ -384,6 +397,7 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
   void dispose() {
     _nomCtrl.dispose();
     _dosageCtrl.dispose();
+    _traitementCtrl.dispose();
     _quantiteCtrl.dispose();
     _seuilCtrl.dispose();
     _contactCtrl.dispose();
@@ -419,6 +433,8 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
 
       final Map<String, String> data = {
         'nom': _nomCtrl.text.trim(),
+        // Nom du traitement auquel ce médicament est associé.
+        'nomTraitement': _traitementCtrl.text.trim(),
         'dosage': _dosageCtrl.text.trim(),
         'forme': _forme ?? '',
         'quantite': _quantiteCtrl.text.trim(),
@@ -643,6 +659,15 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                             label: 'medicine_name'.tr(),
                             icon: Icons.medication_outlined,
                             validator: (v) => _required(v, 'name_label'.tr()),
+                            senior: senior,
+                          ),
+
+                          _input(
+                            controller: _traitementCtrl,
+                            label: 'associated_treatment'.tr(),
+                            icon: Icons.folder_special_outlined,
+                            validator: (v) =>
+                                _required(v, 'treatment_name_label'.tr()),
                             senior: senior,
                           ),
 
