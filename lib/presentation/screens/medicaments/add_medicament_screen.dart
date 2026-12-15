@@ -4,11 +4,14 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../../data/database_helper.dart';
+
 import 'package:meditrack/services/notification_service.dart';
+
 import '../../widgets/custom_button.dart';
 import '../auth/register_screen.dart' show AuthStore;
 import '../../../presentation/notification/notification_screen.dart'
     show NotificationInboxStore, NotificationType;
+
 import 'package:meditrack/services/missed_dose_alarm.dart';
 
 class MedicamentItem {
@@ -182,10 +185,15 @@ class MedicamentStore extends ChangeNotifier {
     // --- DEBUG (a supprimer apres) ---
     final allUsers = await db.query('users');
     final allMeds = await db.query('medicaments');
-    debugPrint('USER ACTIF = $userId | email = ${AuthStore.instance.currentUser?.email}');
-    debugPrint('USERS = ${allUsers.map((u) => {'id': u['id'], 'username': u['username']}).toList()}');
-    debugPrint('MEDS = ${allMeds.map((m) => {'id': m['id'], 'nom': m['nom'], 'user_id': m['user_id']}).toList()}');
-    // --- FIN DEBUG ---
+    debugPrint(
+      'USER ACTIF = $userId | email = ${AuthStore.instance.currentUser?.email}',
+    );
+    debugPrint(
+      'USERS = ${allUsers.map((u) => {'id': u['id'], 'username': u['username']}).toList()}',
+    );
+    debugPrint(
+      'MEDS = ${allMeds.map((m) => {'id': m['id'], 'nom': m['nom'], 'user_id': m['user_id']}).toList()}',
+    );
 
     final rows = await DatabaseHelper.instance.getMedicamentsByUser(userId);
 
@@ -208,11 +216,7 @@ class MedicamentStore extends ChangeNotifier {
       }
 
       loadedItems.add(
-        MedicamentItem.fromDb(
-          row,
-          heures: heures,
-          frequenceText: freqStr,
-        ),
+        MedicamentItem.fromDb(row, heures: heures, frequenceText: freqStr),
       );
     }
 
@@ -223,8 +227,6 @@ class MedicamentStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Retourne true si tout est OK, false si le médicament est sauvegardé
-  /// mais que les rappels n'ont pas pu être programmés.
   Future<bool> add(MedicamentItem item) async {
     final db = await DatabaseHelper.instance.database;
     final userId = await resolveActiveUserId(db);
@@ -281,14 +283,13 @@ class MedicamentStore extends ChangeNotifier {
           }
 
           await NotificationService.scheduleReminder(
-            id_t: (medId * 100) + i,
+            id_t: tid,
             nom: item.nom,
             dosage: item.dosage,
             nom_trait: freqLabel,
             heur_prise: scheduled,
           );
 
-          // NOUVEAU : alarme "dose manquée" (heure de prise + délai max)
           await MissedDoseAlarm.schedule(
             traitementId: tid,
             heurePrevue: scheduled,
@@ -453,9 +454,9 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erreur ajout médicament : $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Erreur ajout médicament : $e')));
     }
   }
 

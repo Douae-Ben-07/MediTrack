@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'package:flutter/foundation.dart';
-
 import 'medicament_card.dart' show kGreenDark;
 
 class SeniorModeController {

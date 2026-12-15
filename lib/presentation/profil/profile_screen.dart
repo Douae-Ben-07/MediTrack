@@ -6,7 +6,7 @@ import '../screens/auth/register_screen.dart' show AuthStore, AppUser;
 import '../screens/medicaments/add_medicament_screen.dart';
 import '../screens/medicaments/medicament_list_screen.dart';
 import '../screens/history/history_screen.dart';
-import '../screens/senior/senior_dashboard_screen.dart';
+
 import '../widgets/custom_button.dart';
 
 class ProfileScreen extends StatelessWidget {
