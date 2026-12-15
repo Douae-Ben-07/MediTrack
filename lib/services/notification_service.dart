@@ -40,8 +40,6 @@ class NotificationService {
 
   /// Son d'alarme LONG (2 minutes de bips) : fichier
   /// android/app/src/main/res/raw/alarm_loop.wav (sans extension ici).
-  /// Le son du téléphone ne dure que 2-3 secondes ; celui-ci sonne jusqu'à
-  /// ce que l'utilisateur touche la notification / un bouton.
   static const _alarmSound = RawResourceAndroidNotificationSound('alarm_loop');
 
   /// Minutes entre le rappel et l'alarme.
@@ -82,7 +80,6 @@ class NotificationService {
       debugPrint('Permission alarmes exactes: $e');
     }
 
-    // Channel de l'alarme : son d'alarme du téléphone + vibration.
     await android?.createNotificationChannel(
       AndroidNotificationChannel(
         _alarmChannelId,
@@ -111,31 +108,35 @@ class NotificationService {
   }
 
   // ---------------------------------------------------------------------
-  // Réponse de l'utilisateur (bouton "J'ai pris" / "Arrêter")
+  // Réponse de l'utilisateur (bouton "J'ai pris" / "Je ne prends pas")
   // ---------------------------------------------------------------------
 
-  /// Le payload de la notification contient l'id du traitement.
-  /// "J'ai pris" : enregistre la prise et diminue le stock du médicament
-  /// (DatabaseHelper.validerPrise). Si la prise est enregistrée, l'alarme
-  /// "dose manquée" (SMS au tuteur) ne fera rien : la dose existe déjà.
   static Future<void> traiterReponse(NotificationResponse r) async {
+    debugPrint(
+      'Notification réponse: actionId=${r.actionId}, payload=${r.payload}',
+    );
     final tid = int.tryParse(r.payload ?? '');
-    if (tid == null) return;
+    if (tid == null || tid <= 0) {
+      debugPrint('Payload traitementId invalide: ${r.payload}');
+      return;
+    }
 
     if (r.actionId == kActionPris) {
       try {
         final ok =
             await DatabaseHelper.instance.validerPrise(traitementId: tid);
         debugPrint('Prise validée depuis la notification ($tid): $ok');
-      } catch (e) {
-        debugPrint('Erreur validation prise ($tid): $e');
+      } catch (e, st) {
+        debugPrint('Erreur validation prise ($tid): $e\n$st');
       }
     } else if (r.actionId == kActionArreter) {
-      // "Je ne prends pas" : dose MANQUE tout de suite + SMS au tuteur.
-      await MissedDoseAlarm.declarerManquee(tid);
+      try {
+        await MissedDoseAlarm.declarerManquee(tid);
+        debugPrint('Dose déclarée manquée depuis la notification ($tid)');
+      } catch (e, st) {
+        debugPrint('Erreur declarerManquee ($tid): $e\n$st');
+      }
     }
-    // Sans bouton (simple toucher) : rien n'est enregistré ; si la dose n'est
-    // pas prise dans les 30 min, MissedDoseAlarm s'en charge.
   }
 
   // ---------------------------------------------------------------------
@@ -164,27 +165,28 @@ class NotificationService {
         priority: Priority.max,
         category: AndroidNotificationCategory.alarm,
         visibility: NotificationVisibility.public,
-        fullScreenIntent: true, // allume l'écran et s'affiche par-dessus
+        fullScreenIntent: true,
         audioAttributesUsage: AudioAttributesUsage.alarm,
         playSound: true,
         sound: _alarmSound,
         enableVibration: true,
         vibrationPattern: Int64List.fromList([0, 1000, 500, 1000, 500, 1000]),
-        ongoing: true, // ne peut pas être balayée par erreur
-        autoCancel: true, // toucher la notification l'arrête
-        timeoutAfter: _dureeAlarmeMs, // s'arrête seule après 2 minutes
-        // FLAG_INSISTENT : le son se répète jusqu'à l'arrêt.
+        ongoing: true,
+        autoCancel: true,
+        timeoutAfter: _dureeAlarmeMs,
         additionalFlags: Int32List.fromList(<int>[4]),
         actions: const <AndroidNotificationAction>[
           AndroidNotificationAction(
             kActionPris,
             "J'ai pris ✓",
             cancelNotification: true,
+            showsUserInterface: true,
           ),
           AndroidNotificationAction(
             kActionArreter,
             'Je ne prends pas ✗',
             cancelNotification: true,
+            showsUserInterface: true,
           ),
         ],
       ),
@@ -206,17 +208,24 @@ class NotificationService {
     );
   }
 
-  /// Affiche tout de suite une alarme pour tester le son et les boutons.
-  /// [traitementId] doit exister dans la base pour tester "J'ai pris".
-  static Future<void> showTestAlarm({int traitementId = 0}) async {
+  static Future<void> showTestAlarm({int? traitementId}) async {
     await init();
+
+    int tid = traitementId ?? 0;
+    if (tid <= 0) {
+      final db = await DatabaseHelper.instance.database;
+      final rows = await db.query('traitements', limit: 1);
+      if (rows.isNotEmpty) {
+        tid = rows.first['id'] as int;
+      }
+    }
 
     await _notifications.show(
       9998,
       'Alarme : heure du médicament',
-      "Test d'alarme MediTrack",
+      "Test d'alarme MediTrack (traitement #$tid)",
       _detailsAlarme(),
-      payload: '$traitementId',
+      payload: '$tid',
     );
   }
 
@@ -250,7 +259,7 @@ class NotificationService {
         androidScheduleMode: mode,
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,
-        matchDateTimeComponents: DateTimeComponents.time, // chaque jour
+        matchDateTimeComponents: DateTimeComponents.time,
         payload: payload,
       );
     }
@@ -266,12 +275,6 @@ class NotificationService {
     }
   }
 
-  /// Programme, chaque jour :
-  ///  1. un rappel NORMAL [minutesAvant] minutes avant l'heure ;
-  ///  2. une ALARME sonore à l'heure exacte (boutons "J'ai pris" / "Arrêter").
-  ///
-  /// [id_t] est l'id du traitement. Reprogrammer le même traitement remplace
-  /// les anciennes notifications (pas de doublon).
   static Future<void> scheduleReminder({
     required int id_t,
     required String nom,
@@ -284,7 +287,6 @@ class NotificationService {
 
     final remarque = stockFaible ? ' - Attention : stock faible !' : '';
 
-    // 1. Rappel avant l'heure.
     await _planifier(
       id: _rappelOffset + id_t,
       titre: "Bientôt l'heure - $nom_trait",
@@ -294,7 +296,6 @@ class NotificationService {
       payload: '$id_t',
     );
 
-    // 2. Alarme à l'heure exacte.
     await _planifier(
       id: id_t,
       titre: 'Heure du médicament - $nom_trait',
