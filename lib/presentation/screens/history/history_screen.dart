@@ -540,7 +540,7 @@ class PriseStore extends ChangeNotifier {
       }
 
       if (resolvedTraitId != null) {
-        await db.insert('historique_prises', {
+        await db.insert('prises_log', {
           'traitement_id': resolvedTraitId,
           'date_heure': prise.date.toIso8601String(),
           'statut': _toDbStatut(prise.statut),
