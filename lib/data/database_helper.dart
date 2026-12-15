@@ -1,11 +1,25 @@
 import 'dart:async';
-
+import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
+
+  // ==========================================================
+  //  VALEURS NORMALES (pour tester vite : 1 / 2 / 3)
+  // ==========================================================
+
+  /// Au-delà de ce délai après l'heure prévue, la prise est "en retard".
+  static const int toleranceALHeureMinutes = 5;
+
+  /// Au-delà de ce délai, la dose est "manquée" (+ SMS d'urgence).
+  static const int delaiMaxMinutes = 30;
+
+  /// Marge avant que le rattrapage marque une dose comme manquée
+  /// (laisse le temps à l'alarme / DoseWatcher d'envoyer le SMS).
+  static const int margeRattrapageMinutes = 60;
 
   DatabaseHelper._init();
 
@@ -21,7 +35,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 3,
+      version: 4,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -63,8 +77,10 @@ class DatabaseHelper {
       CREATE TABLE traitements(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         medicament_id INTEGER NOT NULL,
+        nomTraitement TEXT,
         heure_prise TEXT NOT NULL,
         frequence TEXT NOT NULL,
+        cree_le TEXT,
         FOREIGN KEY (medicament_id) REFERENCES medicaments (id)
         ON DELETE CASCADE
       )
@@ -96,7 +112,6 @@ class DatabaseHelper {
 
   Future<void> _ensureColumns(Database db) async {
     final medicamentInfo = await db.rawQuery('PRAGMA table_info(medicaments)');
-
     final medicamentCols = medicamentInfo
         .map((r) => (r['name'] ?? '').toString())
         .toSet();
@@ -104,19 +119,56 @@ class DatabaseHelper {
     if (!medicamentCols.contains('date_debut')) {
       await db.execute('ALTER TABLE medicaments ADD COLUMN date_debut TEXT');
     }
-
     if (!medicamentCols.contains('date_fin')) {
       await db.execute('ALTER TABLE medicaments ADD COLUMN date_fin TEXT');
     }
-
     if (!medicamentCols.contains('contact_urgence')) {
       await db.execute(
         'ALTER TABLE medicaments ADD COLUMN contact_urgence TEXT',
       );
     }
 
-    final priseInfo = await db.rawQuery('PRAGMA table_info(prises_log)');
+    final traitementInfo = await db.rawQuery('PRAGMA table_info(traitements)');
+    final traitementCols = traitementInfo
+        .map((r) => (r['name'] ?? '').toString())
+        .toSet();
 
+    if (!traitementCols.contains('cree_le')) {
+      await db.execute('ALTER TABLE traitements ADD COLUMN cree_le TEXT');
+    }
+    if (!traitementCols.contains('nomTraitement')) {
+      await db.execute(
+        'ALTER TABLE traitements ADD COLUMN nomTraitement TEXT',
+      );
+    }
+
+    // Si une ancienne colonne "nom" existait avant la migration, on récupère sa valeur.
+    if (traitementCols.contains('nom')) {
+      await db.execute('''
+        UPDATE traitements
+        SET nomTraitement = nom
+        WHERE (nomTraitement IS NULL OR TRIM(nomTraitement) = '')
+          AND nom IS NOT NULL AND TRIM(nom) != ''
+      ''');
+    }
+
+    // Les anciens traitements comptent à partir de maintenant
+    // (pas de doses "manquées" rétroactives).
+    await db.execute(
+      'UPDATE traitements SET cree_le = ? WHERE cree_le IS NULL',
+      [DateTime.now().toIso8601String()],
+    );
+
+    // Les anciens traitements reprennent le nom de leur médicament.
+    await db.execute('''
+      UPDATE traitements
+      SET nomTraitement = (
+        SELECT m.nom FROM medicaments m WHERE m.id = traitements.medicament_id
+      )
+      WHERE nomTraitement IS NULL OR TRIM(nomTraitement) = ''
+    ''');
+
+    final priseInfo = await db.rawQuery('PRAGMA table_info(prises_log)');
     final priseCols = priseInfo
         .map((r) => (r['name'] ?? '').toString())
         .toSet();
@@ -160,6 +212,22 @@ class DatabaseHelper {
       'users',
       where: 'username = ? AND password = ?',
       whereArgs: [username, password],
+    );
+
+    if (res.isNotEmpty) return res.first;
+    return null;
+  }
+
+  /// Retrouve un utilisateur sans mot de passe
+  /// (sert à restaurer la session "Se souvenir de moi").
+  Future<Map<String, dynamic>?> getUserByUsername(String username) async {
+    final db = await instance.database;
+
+    final res = await db.query(
+      'users',
+      where: 'LOWER(username) = LOWER(?)',
+      whereArgs: [username.trim()],
+      limit: 1,
     );
 
     if (res.isNotEmpty) return res.first;
@@ -236,7 +304,33 @@ class DatabaseHelper {
 
   Future<int> insertTraitement(Map<String, dynamic> row) async {
     final db = await instance.database;
-    return await db.insert('traitements', row);
+
+    final data = Map<String, dynamic>.from(row);
+    data.putIfAbsent('cree_le', () => DateTime.now().toIso8601String());
+
+    // Compatibilité si un appelant passe encore 'nom'.
+    if ((data['nomTraitement'] == null ||
+            '${data['nomTraitement']}'.trim().isEmpty) &&
+        data['nom'] != null &&
+        '${data['nom']}'.trim().isEmpty == false) {
+      data['nomTraitement'] = data['nom'];
+    }
+    data.remove('nom');
+
+    // Sans nomTraitement fourni, le traitement prend le nom du médicament.
+    if (data['nomTraitement'] == null ||
+        '${data['nomTraitement']}'.trim().isEmpty) {
+      final med = await db.query(
+        'medicaments',
+        columns: ['nom'],
+        where: 'id = ?',
+        whereArgs: [data['medicament_id']],
+        limit: 1,
+      );
+      if (med.isNotEmpty) data['nomTraitement'] = med.first['nom'];
+    }
+
+    return await db.insert('traitements', data);
   }
 
   Future<List<Map<String, dynamic>>> getTraitementsByMedicament(
@@ -258,8 +352,19 @@ class DatabaseHelper {
   }
 
   // ==========================================
-  // CALCUL DE LA DATE PREVUE
+  // OUTILS DE DATE
   // ==========================================
+
+  DateTime? _parseDateFr(String? s) {
+    if (s == null || s.isEmpty) return null;
+    final p = s.split('/');
+    if (p.length != 3) return null;
+    final j = int.tryParse(p[0]);
+    final m = int.tryParse(p[1]);
+    final a = int.tryParse(p[2]);
+    if (j == null || m == null || a == null) return null;
+    return DateTime(a, m, j);
+  }
 
   DateTime _construireDatePrevue(String heurePrise, DateTime jour) {
     final parts = heurePrise.split(':');
@@ -274,20 +379,18 @@ class DatabaseHelper {
     return DateTime(jour.year, jour.month, jour.day, hh, mm);
   }
 
-  String _statutSelonHeure(
-    String heurePrise,
-    int tolerance,
-    DateTime maintenant,
-  ) {
-    final prevue = _construireDatePrevue(heurePrise, maintenant);
-
-    final retard = maintenant.difference(prevue).inMinutes;
-
-    if (retard > tolerance) {
-      return 'RETARD';
+  /// Si on valide juste après minuit une dose du soir, c'est celle d'hier.
+  DateTime _datePrevuePourValidation(String heurePrise, DateTime maintenant) {
+    var prevue = _construireDatePrevue(heurePrise, maintenant);
+    if (prevue.difference(maintenant).inHours >= 12) {
+      prevue = prevue.subtract(const Duration(days: 1));
     }
+    return prevue;
+  }
 
-    return 'PRIS';
+  String _statutSelonRetard(DateTime prevue, DateTime maintenant) {
+    final retard = maintenant.difference(prevue).inMinutes;
+    return retard > toleranceALHeureMinutes ? 'RETARD' : 'PRIS';
   }
 
   // ==========================================
@@ -297,9 +400,10 @@ class DatabaseHelper {
   Future<bool> validerPrise({
     required int traitementId,
     String statut = 'PRIS',
-    int tempsRetardMax = 30,
+    int? tempsRetardMax,
   }) async {
     final db = await instance.database;
+    final delai = tempsRetardMax ?? delaiMaxMinutes;
 
     return await db.transaction((txn) async {
       final traitements = await txn.query(
@@ -308,54 +412,50 @@ class DatabaseHelper {
         whereArgs: [traitementId],
       );
 
-      if (traitements.isEmpty) return false;
+      if (traitements.isEmpty) {
+        debugPrint('validerPrise: traitementId=$traitementId introuvable');
+        return false;
+      }
 
       final traitement = traitements.first;
-
       final medicamentId = traitement['medicament_id'] as int;
-
       final heurePrise = (traitement['heure_prise'] ?? '').toString();
 
       final maintenant = DateTime.now();
+      final datePrevue = _datePrevuePourValidation(heurePrise, maintenant);
+      final prevueIso = datePrevue.toIso8601String();
 
-      final datePrevue = _construireDatePrevue(heurePrise, maintenant);
-
-      // Vérifier si cette dose est déjà enregistrée.
-      final dejaEnregistree = await txn.query(
+      final existantes = await txn.query(
         'prises_log',
         where: 'traitement_id = ? AND date_prevue = ?',
-        whereArgs: [traitementId, datePrevue.toIso8601String()],
+        whereArgs: [traitementId, prevueIso],
         limit: 1,
       );
 
-      if (dejaEnregistree.isNotEmpty) {
+      // Déjà prise : rien à faire.
+      // Déjà marquée MANQUE : on la corrige (prise tardive).
+      final bool etaitManquee =
+          existantes.isNotEmpty &&
+          '${existantes.first['statut']}'.toUpperCase() == 'MANQUE';
+
+      if (existantes.isNotEmpty && !etaitManquee) {
+        debugPrint(
+          'validerPrise: prise déjà enregistrée '
+          '(${existantes.first['statut']}) pour traitementId=$traitementId',
+        );
         return false;
       }
 
       var normalized = statut.toUpperCase();
 
       if (normalized == 'PRIS' || normalized == 'VALIDE') {
-        normalized = _statutSelonHeure(heurePrise, tempsRetardMax, maintenant);
+        normalized = _statutSelonRetard(datePrevue, maintenant);
       }
-
-      if (normalized == 'EN_RETARD') {
-        normalized = 'RETARD';
-      }
+      if (normalized == 'EN_RETARD') normalized = 'RETARD';
+      if (etaitManquee && normalized == 'PRIS') normalized = 'RETARD';
 
       final consommeStock = normalized == 'PRIS' || normalized == 'RETARD';
 
-      // Enregistrer d'abord la prise.
-      final logId = await txn.insert('prises_log', {
-        'traitement_id': traitementId,
-        'date_heure': maintenant.toIso8601String(),
-        'date_prevue': datePrevue.toIso8601String(),
-        'statut': normalized,
-        'temps_retard_max': tempsRetardMax,
-      }, conflictAlgorithm: ConflictAlgorithm.ignore);
-
-      if (logId == 0) return false;
-
-      // Le stock diminue uniquement si le médicament a été pris.
       if (consommeStock) {
         final updated = await txn.rawUpdate(
           '''
@@ -367,10 +467,41 @@ class DatabaseHelper {
         );
 
         if (updated == 0) {
-          await txn.delete('prises_log', where: 'id = ?', whereArgs: [logId]);
-
+          debugPrint(
+            'validerPrise: stock_actuel <= 0 ou '
+            'medicamentId=$medicamentId introuvable',
+          );
           return false;
         }
+      }
+
+      if (etaitManquee) {
+        await txn.update(
+          'prises_log',
+          {'date_heure': maintenant.toIso8601String(), 'statut': normalized},
+          where: 'id = ?',
+          whereArgs: [existantes.first['id']],
+        );
+        return true;
+      }
+
+      final logId = await txn.insert('prises_log', {
+        'traitement_id': traitementId,
+        'date_heure': maintenant.toIso8601String(),
+        'date_prevue': prevueIso,
+        'statut': normalized,
+        'temps_retard_max': delai,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+
+      if (logId == 0) {
+        if (consommeStock) {
+          await txn.rawUpdate(
+            'UPDATE medicaments SET stock_actuel = stock_actuel + 1 '
+            'WHERE id = ?',
+            [medicamentId],
+          );
+        }
+        return false;
       }
 
       return true;
@@ -381,12 +512,15 @@ class DatabaseHelper {
   // ENREGISTRER UNE DOSE MANQUEE
   // ==========================================
 
+  /// Retourne true seulement si la dose vient d'être marquée manquée
+  /// (donc une seule fois : sert aussi à n'envoyer le SMS qu'une fois).
   Future<bool> enregistrerDoseManquee({
     required int traitementId,
-    int tempsRetardMax = 30,
+    int? tempsRetardMax,
     DateTime? datePrevue,
   }) async {
     final db = await instance.database;
+    final delai = tempsRetardMax ?? delaiMaxMinutes;
 
     return await db.transaction((txn) async {
       final traitements = await txn.query(
@@ -402,7 +536,6 @@ class DatabaseHelper {
       final prevue =
           datePrevue ?? _construireDatePrevue(heurePrise, DateTime.now());
 
-      // Ne jamais enregistrer deux fois la même dose.
       final dejaEnregistree = await txn.query(
         'prises_log',
         where: 'traitement_id = ? AND date_prevue = ?',
@@ -410,20 +543,83 @@ class DatabaseHelper {
         limit: 1,
       );
 
-      if (dejaEnregistree.isNotEmpty) {
-        return false;
-      }
+      if (dejaEnregistree.isNotEmpty) return false;
 
       final id = await txn.insert('prises_log', {
         'traitement_id': traitementId,
         'date_heure': DateTime.now().toIso8601String(),
         'date_prevue': prevue.toIso8601String(),
         'statut': 'MANQUE',
-        'temps_retard_max': tempsRetardMax,
+        'temps_retard_max': delai,
       }, conflictAlgorithm: ConflictAlgorithm.ignore);
 
       return id != 0;
     });
+  }
+
+  /// Marque comme MANQUE toutes les doses passées sans prise enregistrée
+  /// (utile si l'app/l'alarme n'a pas tourné). Retourne le nombre ajouté.
+  Future<int> rattraperDosesManquees(
+    int userId, {
+    int? tempsRetardMax,
+    int joursMax = 30,
+  }) async {
+    final db = await instance.database;
+    final delai = tempsRetardMax ?? delaiMaxMinutes;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    var ajoutees = 0;
+
+    final lignes = await db.rawQuery(
+      '''
+      SELECT t.id AS traitement_id, t.heure_prise, t.cree_le,
+             m.date_debut, m.date_fin
+      FROM traitements t
+      INNER JOIN medicaments m ON t.medicament_id = m.id
+      WHERE m.user_id = ?
+    ''',
+      [userId],
+    );
+
+    await db.transaction((txn) async {
+      for (final l in lignes) {
+        final tid = l['traitement_id'] as int;
+        final heure = '${l['heure_prise'] ?? ''}';
+        final creeLe = DateTime.tryParse('${l['cree_le'] ?? ''}');
+        if (creeLe == null) continue;
+
+        final debut = _parseDateFr(l['date_debut']?.toString());
+        final fin = _parseDateFr(l['date_fin']?.toString());
+
+        for (var i = 0; i <= joursMax; i++) {
+          final jour = today.subtract(Duration(days: i));
+          if (debut != null && jour.isBefore(debut)) break;
+          if (fin != null && jour.isAfter(fin)) continue;
+
+          final prevue = _construireDatePrevue(heure, jour);
+          if (prevue.isBefore(creeLe)) continue;
+
+          final limite = prevue.add(
+            Duration(minutes: delai + margeRattrapageMinutes),
+          );
+          if (now.isBefore(limite)) continue;
+
+          final id = await txn.insert('prises_log', {
+            'traitement_id': tid,
+            'date_heure': prevue
+                .add(Duration(minutes: delai))
+                .toIso8601String(),
+            'date_prevue': prevue.toIso8601String(),
+            'statut': 'MANQUE',
+            'temps_retard_max': delai,
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
+
+          if (id != 0) ajoutees++;
+        }
+      }
+    });
+
+    return ajoutees;
   }
 
   // ==========================================
@@ -433,10 +629,11 @@ class DatabaseHelper {
   Future<int> insertPriseLog(
     int traitementId,
     String statut, {
-    int tempsRetardMax = 30,
+    int? tempsRetardMax,
     DateTime? dateHeure,
   }) async {
     final db = await instance.database;
+    final delai = tempsRetardMax ?? delaiMaxMinutes;
 
     return await db.transaction((txn) async {
       final traitements = await txn.query(
@@ -458,7 +655,7 @@ class DatabaseHelper {
         'date_heure': evenement.toIso8601String(),
         'date_prevue': prevue.toIso8601String(),
         'statut': statut.toUpperCase(),
-        'temps_retard_max': tempsRetardMax,
+        'temps_retard_max': delai,
       }, conflictAlgorithm: ConflictAlgorithm.ignore);
     });
   }
@@ -485,6 +682,12 @@ class DatabaseHelper {
   ) async {
     final db = await instance.database;
 
+    try {
+      await rattraperDosesManquees(userId);
+    } catch (e) {
+      debugPrint('Erreur rattrapage doses manquées: $e');
+    }
+
     return await db.rawQuery(
       '''
       SELECT
@@ -496,6 +699,7 @@ class DatabaseHelper {
         p.temps_retard_max,
         m.nom AS medicament_nom,
         m.dosage,
+        t.nomTraitement AS traitement_nom,
         t.heure_prise
       FROM prises_log p
       INNER JOIN traitements t ON p.traitement_id = t.id

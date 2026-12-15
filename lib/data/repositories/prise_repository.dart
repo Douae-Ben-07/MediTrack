@@ -1,4 +1,3 @@
-
 import 'package:meditrack/data/database_helper.dart';
 import 'package:meditrack/domain/models/prise_log_model.dart';
 
@@ -7,13 +6,14 @@ class PriseRepository {
 
   // Valider une prise
   // Décrémente le stock et enregistre la prise dans une transaction.
+  // Le statut (PRIS / RETARD) est calculé par la base selon l'heure prévue.
   Future<bool> validerPrise({
     required int traitementId,
-    int tempsRetardMax = 30,
+    int? tempsRetardMax,
   }) async {
     return await _dbHelper.validerPrise(
       traitementId: traitementId,
-      tempsRetardMax: tempsRetardMax,
+      tempsRetardMax: tempsRetardMax ?? 30,
     );
   }
 
@@ -31,26 +31,12 @@ class PriseRepository {
   Future<List<Map<String, dynamic>>> getHistoriqueUtilisateur(
     int userId,
   ) async {
-    final db = await _dbHelper.database;
+    final rows = await _dbHelper.getHistoriqueCompletByUser(userId);
 
-    return await db.rawQuery('''
-      SELECT
-        p.id,
-        p.traitement_id,
-        p.date_heure,
-        p.statut,
-        p.temps_retard_max,
-        m.nom AS medicament_nom,
-        m.dosage AS medicament_dosage,
-        t.quantite_par_prise
-      FROM prises_log p
-      INNER JOIN traitements t
-        ON p.traitement_id = t.id
-      INNER JOIN medicaments m
-        ON t.medicament_id = m.id
-      WHERE m.user_id = ?
-      ORDER BY p.date_heure DESC
-    ''', [userId]);
+    // On garde l'ancien nom de colonne pour ne pas casser l'interface.
+    return rows
+        .map((r) => {...r, 'medicament_dosage': r['dosage']})
+        .toList();
   }
 
   // Calculer le taux d'observance sur une période.
@@ -61,6 +47,11 @@ class PriseRepository {
     if (jours <= 0) {
       throw ArgumentError('Le nombre de jours doit être supérieur à 0.');
     }
+
+    // Marque d'abord les doses oubliées, sinon le taux est trop optimiste.
+    try {
+      await _dbHelper.rattraperDosesManquees(userId);
+    } catch (_) {}
 
     final db = await _dbHelper.database;
 
@@ -83,7 +74,7 @@ class PriseRepository {
       INNER JOIN medicaments m
         ON t.medicament_id = m.id
       WHERE m.user_id = ?
-        AND p.date_heure >= ?
+        AND COALESCE(p.date_prevue, p.date_heure) >= ?
     ''', [userId, dateLimite]);
 
     final total = (res.first['total'] as int?) ?? 0;
