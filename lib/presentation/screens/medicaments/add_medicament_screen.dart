@@ -22,6 +22,7 @@ class MedicamentItem {
     required this.forme,
     required this.stock,
     required this.seuil,
+    this.nomTraitement = '',
     this.prochainePrise,
     this.frequence = 1,
     this.heuresPrise = const [],
@@ -37,6 +38,9 @@ class MedicamentItem {
   final int stock;
   final int seuil;
 
+  // Nom du traitement associé au médicament.
+  final String nomTraitement;
+
   final String? prochainePrise;
   final int frequence;
   final List<String> heuresPrise;
@@ -50,9 +54,11 @@ class MedicamentItem {
     if (s == null || s.isEmpty) return null;
     final p = s.split('/');
     if (p.length != 3) return null;
+
     final j = int.tryParse(p[0]);
     final m = int.tryParse(p[1]);
     final a = int.tryParse(p[2]);
+
     if (j == null || m == null || a == null) return null;
     return DateTime(a, m, j);
   }
@@ -62,8 +68,10 @@ class MedicamentItem {
   bool get termine {
     final fin = dateFinDT;
     if (fin == null) return false;
+
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
+
     return today.isAfter(fin);
   }
 
@@ -82,6 +90,7 @@ class MedicamentItem {
     return MedicamentItem(
       id: int.tryParse(d['id'] ?? ''),
       nom: d['nom'] ?? '',
+      nomTraitement: (d['nomTraitement'] ?? '').trim(),
       dosage: d['dosage'] ?? '',
       forme: d['forme'] ?? '',
       stock: int.tryParse(d['quantite'] ?? '') ?? 0,
@@ -101,6 +110,7 @@ class MedicamentItem {
     String frequenceText = '1',
   }) {
     final freqInt = int.tryParse(frequenceText.split('x').first.trim()) ?? 1;
+
     final debut = (row['date_debut'] ?? '').toString().trim();
     final fin = (row['date_fin'] ?? '').toString().trim();
     final phone = (row['contact_urgence'] ?? '').toString().trim();
@@ -108,6 +118,7 @@ class MedicamentItem {
     return MedicamentItem(
       id: row['id'] as int?,
       nom: (row['nom'] ?? '').toString(),
+      nomTraitement: (row['nom_traitement'] ?? '').toString().trim(),
       dosage: (row['dosage'] ?? '').toString(),
       forme: (row['forme'] ?? '').toString(),
       stock: (row['stock_actuel'] as int?) ?? 0,
@@ -129,6 +140,7 @@ class MedicamentStore extends ChangeNotifier {
 
   final List<MedicamentItem> _items = [];
   bool _loaded = false;
+  int? _loadedUserId;
 
   List<MedicamentItem> get items => List.unmodifiable(_items);
 
@@ -138,62 +150,47 @@ class MedicamentStore extends ChangeNotifier {
 
   Future<int> resolveActiveUserId([Database? existingDb]) async {
     final db = existingDb ?? await DatabaseHelper.instance.database;
-    final currentEmail = AuthStore.instance.currentUser?.email.trim() ?? '';
+    final currentUser = AuthStore.instance.currentUser;
 
-    if (currentEmail.isNotEmpty) {
-      final matched = await db.query(
-        'users',
-        where: 'LOWER(username) = LOWER(?)',
-        whereArgs: [currentEmail],
-        limit: 1,
-      );
-      if (matched.isNotEmpty && matched.first['id'] != null) {
-        return matched.first['id'] as int;
-      }
-      final currentUser = AuthStore.instance.currentUser!;
-      return await db.insert('users', {
-        'username': currentUser.email,
-        'password': currentUser.password,
-        'nom_complet': currentUser.nom,
-      });
+    // Ne jamais rattacher des données à un autre compte lorsqu'aucune
+    // session n'est ouverte.
+    if (currentUser == null || currentUser.email.trim().isEmpty) {
+      throw StateError('Aucun utilisateur connecté.');
     }
 
-    final users = await db.query('users', orderBy: 'id DESC', limit: 1);
-    if (users.isNotEmpty && users.first['id'] != null) {
-      return users.first['id'] as int;
+    final email = currentUser.email.trim().toLowerCase();
+    final matched = await db.query(
+      'users',
+      where: 'LOWER(username) = ?',
+      whereArgs: [email],
+      limit: 1,
+    );
+
+    if (matched.isNotEmpty && matched.first['id'] != null) {
+      return matched.first['id'] as int;
     }
 
+    // Créer l'entrée SQLite uniquement pour le compte actuellement connecté.
     return await db.insert('users', {
-      'username': 'meditrack_user',
-      'password': 'password123',
-      'nom_complet': 'Utilisateur MediTrack',
+      'username': email,
+      'password': currentUser.password,
+      'nom_complet': currentUser.nom,
     });
   }
 
   void clearMemory() {
     _items.clear();
     _loaded = false;
+    _loadedUserId = null;
     notifyListeners();
   }
 
   Future<void> load({bool force = false}) async {
-    if (_loaded && !force) return;
-
     final db = await DatabaseHelper.instance.database;
     final userId = await resolveActiveUserId(db);
 
-    // --- DEBUG (a supprimer apres) ---
-    final allUsers = await db.query('users');
-    final allMeds = await db.query('medicaments');
-    debugPrint(
-      'USER ACTIF = $userId | email = ${AuthStore.instance.currentUser?.email}',
-    );
-    debugPrint(
-      'USERS = ${allUsers.map((u) => {'id': u['id'], 'username': u['username']}).toList()}',
-    );
-    debugPrint(
-      'MEDS = ${allMeds.map((m) => {'id': m['id'], 'nom': m['nom'], 'user_id': m['user_id']}).toList()}',
-    );
+    // Le cache est valide uniquement pour le compte qui l'a chargé.
+    if (_loaded && !force && _loadedUserId == userId) return;
 
 
     final rows = await DatabaseHelper.instance.getMedicamentsByUser(userId);
@@ -224,6 +221,7 @@ class MedicamentStore extends ChangeNotifier {
     _items
       ..clear()
       ..addAll(loadedItems);
+    _loadedUserId = userId;
     _loaded = true;
     notifyListeners();
   }
@@ -239,6 +237,7 @@ class MedicamentStore extends ChangeNotifier {
       'forme': item.forme,
       'stock_actuel': item.stock,
       'stock_seuil': item.seuil,
+      'nom_traitement': item.nomTraitement,
       'date_debut': item.dateDebut,
       'date_fin': item.dateFin,
       'contact_urgence': item.contact,
@@ -360,6 +359,7 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
   late final TextEditingController _nomCtrl;
   late final TextEditingController _dosageCtrl;
 
+  final _traitementCtrl = TextEditingController();
   final _quantiteCtrl = TextEditingController();
   final _seuilCtrl = TextEditingController();
   final _contactCtrl = TextEditingController();
@@ -385,6 +385,7 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
   void dispose() {
     _nomCtrl.dispose();
     _dosageCtrl.dispose();
+    _traitementCtrl.dispose();
     _quantiteCtrl.dispose();
     _seuilCtrl.dispose();
     _contactCtrl.dispose();
@@ -420,6 +421,8 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
 
       final Map<String, String> data = {
         'nom': _nomCtrl.text.trim(),
+        // Nom du traitement auquel ce médicament est associé.
+        'nomTraitement': _traitementCtrl.text.trim(),
         'dosage': _dosageCtrl.text.trim(),
         'forme': _forme ?? '',
         'quantite': _quantiteCtrl.text.trim(),
@@ -644,6 +647,15 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                             label: 'medicine_name'.tr(),
                             icon: Icons.medication_outlined,
                             validator: (v) => _required(v, 'name_label'.tr()),
+                            senior: senior,
+                          ),
+
+                          _input(
+                            controller: _traitementCtrl,
+                            label: 'associated_treatment'.tr(),
+                            icon: Icons.folder_special_outlined,
+                            validator: (v) =>
+                                _required(v, 'treatment_name_label'.tr()),
                             senior: senior,
                           ),
 

@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 
+import '../../../data/database_helper.dart';
+
 import 'package:meditrack/services/dose_watcher.dart';
-import 'package:meditrack/presentation/notification/notification_screen.dart';
+import 'package:meditrack/presentation/notification/notification_screen.dart'
+    show NotificationInboxStore, NotificationsScreen;
 
 import '../medicaments/add_medicament_screen.dart';
-import '../medicaments/medicament_list_screen.dart';
+import '../medicaments/traitements_list_screen.dart';
+
 import '../../widgets/custom_button.dart';
 import '../history/history_screen.dart';
 import '../medicaments/planing_screen.dart';
@@ -26,6 +30,11 @@ class HomeScreen extends StatefulWidget {
     this.onProfil,
     this.onNotifications,
     this.onSeniorChanged,
+    this.treatments = const [],
+    this.onAddTreatment,
+    this.onDeleteTreatmentRequested,
+    this.onDeleteMedicationRequested,
+    this.onUpdateMedicationRequested,
   });
 
   final String userName;
@@ -38,6 +47,20 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback? onProfil;
   final VoidCallback? onNotifications;
   final ValueChanged<bool>? onSeniorChanged;
+
+  final List<TreatmentGroupViewData> treatments;
+  final VoidCallback? onAddTreatment;
+
+  final Future<bool> Function(TreatmentGroupViewData treatment)?
+  onDeleteTreatmentRequested;
+
+  final Future<bool> Function(
+    TreatmentGroupViewData treatment,
+    MedicamentItem medication,
+  )?
+  onDeleteMedicationRequested;
+
+  final TreatmentMedicationUpdateCallback? onUpdateMedicationRequested;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -71,7 +94,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _ouvrirAjouterMedicament() async {
-    final result = await Navigator.push(
+    final result = await Navigator.push<Map<String, String>>(
       context,
       MaterialPageRoute(builder: (_) => const AddMedicamentScreen()),
     );
@@ -79,16 +102,203 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
 
     if (result != null) {
-      _ouvrirMesMedicaments();
+      await MedicamentStore.instance.load(force: true);
     }
+  }
+
+  Future<void> _ajouterMedicamentDepuisTraitements() async {
+    final result = await Navigator.push<Map<String, String>>(
+      context,
+      MaterialPageRoute(builder: (_) => const AddMedicamentScreen()),
+    );
+
+    if (!mounted || result == null) return;
+
+    await MedicamentStore.instance.load(force: true);
+
+    if (!mounted) return;
+
+    Navigator.of(context).pop();
+
+    await _ouvrirTraitements();
+  }
+
+  // Regrouper les médicaments selon le nom du traitement.
+  List<TreatmentGroupViewData> _buildTreatmentGroups(
+    List<MedicamentItem> medications,
+  ) {
+    final Map<String, List<MedicamentItem>> grouped = {};
+    final Map<String, String> displayNames = {};
+
+    for (final medication in medications) {
+      final treatmentName = medication.nomTraitement.trim();
+
+      // Ignorer les médicaments sans traitement.
+      if (treatmentName.isEmpty) continue;
+
+      // Regroupement sans tenir compte des majuscules/minuscules.
+      final key = treatmentName.toLowerCase();
+
+      displayNames.putIfAbsent(key, () => treatmentName);
+      grouped.putIfAbsent(key, () => <MedicamentItem>[]);
+
+      grouped[key]!.add(medication);
+    }
+
+    return grouped.entries.map((entry) {
+      final groupMedications = entry.value;
+
+      String? nextDose;
+
+      for (final medication in groupMedications) {
+        if (medication.prochainePrise != null &&
+            medication.prochainePrise.toString().isNotEmpty) {
+          nextDose = medication.prochainePrise.toString();
+          break;
+        }
+
+        if (medication.heuresPrise.isNotEmpty) {
+          nextDose = medication.heuresPrise.first;
+          break;
+        }
+      }
+
+      return TreatmentGroupViewData(
+        id: 'treatment_${entry.key}',
+        name: displayNames[entry.key]!,
+        medications: List<MedicamentItem>.unmodifiable(groupMedications),
+        nextDoseTime: nextDose,
+      );
+    }).toList();
+  }
+
+  // Supprimer un traitement complet : dans cette application, un traitement
+  // affiché dans la liste est un groupe de médicaments partageant le même nom.
+  // On supprime donc chaque médicament du groupe dans une seule transaction.
+  Future<bool> _supprimerTraitement(TreatmentGroupViewData treatment) async {
+    try {
+      // Garder la possibilité d'utiliser une fonction Data fournie par l'écran parent.
+      if (widget.onDeleteTreatmentRequested != null) {
+        final deleted = await widget.onDeleteTreatmentRequested!(treatment);
+        if (deleted) await MedicamentStore.instance.load(force: true);
+        return deleted;
+      }
+
+      final ids = treatment.medications
+          .map((medication) => medication.id)
+          .whereType<int>()
+          .toSet()
+          .toList();
+
+      if (ids.isEmpty || ids.length != treatment.medications.length) {
+        throw StateError('Identifiant médicament manquant pour ce traitement.');
+      }
+
+      final db = await DatabaseHelper.instance.database;
+      await db.transaction((txn) async {
+        for (final id in ids) {
+          final count = await txn.delete(
+            'medicaments',
+            where: 'id = ?',
+            whereArgs: [id],
+          );
+          if (count != 1) {
+            throw StateError('Impossible de supprimer le médicament $id.');
+          }
+        }
+      });
+
+      await MedicamentStore.instance.load(force: true);
+      return true;
+    } catch (error) {
+      debugPrint('Erreur suppression traitement: $error');
+      return false;
+    }
+  }
+
+  // Supprimer un seul médicament depuis le détail d'un traitement.
+  Future<bool> _supprimerMedicament(
+    TreatmentGroupViewData treatment,
+    MedicamentItem medication,
+  ) async {
+    try {
+      if (widget.onDeleteMedicationRequested != null) {
+        final deleted = await widget.onDeleteMedicationRequested!(
+          treatment,
+          medication,
+        );
+        if (deleted) await MedicamentStore.instance.load(force: true);
+        return deleted;
+      }
+
+      final id = medication.id;
+      if (id == null) {
+        throw StateError('Identifiant du médicament introuvable.');
+      }
+
+      final count = await DatabaseHelper.instance.deleteMedicament(id);
+      if (count != 1) return false;
+
+      await MedicamentStore.instance.load(force: true);
+      return true;
+    } catch (error) {
+      debugPrint('Erreur suppression médicament: $error');
+      return false;
+    }
+  }
+
+  Future<bool> _modifierMedicament(
+    TreatmentGroupViewData treatment,
+    MedicamentItem medication,
+    Map<String, String> updatedData,
+  ) async {
+    final id = medication.id;
+    if (id == null) return false;
+
+    try {
+      final saved = await DatabaseHelper.instance.updateMedicamentComplet(
+        medicamentId: id,
+        data: updatedData,
+      );
+
+      if (saved) {
+        await MedicamentStore.instance.load(force: true);
+      }
+
+      return saved;
+    } catch (e) {
+      debugPrint('Erreur modification médicament: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> _ouvrirTraitements() async {
+    await MedicamentStore.instance.load(force: true);
+
+    if (!mounted) return;
+
+    final treatments = _buildTreatmentGroups(MedicamentStore.instance.items);
+
+    final TreatmentMedicationUpdateCallback updateCallback =
+        widget.onUpdateMedicationRequested ?? _modifierMedicament;
+
+    _push(
+      TreatmentsListScreen(
+        treatments: treatments,
+
+        onAddTreatment: _ajouterMedicamentDepuisTraitements,
+
+        onDeleteRequested: _supprimerTraitement,
+
+        onDeleteMedicationRequested: _supprimerMedicament,
+
+        onUpdateMedicationRequested: updateCallback,
+      ),
+    );
   }
 
   void _ouvrirPlanning() {
     _push(const PlanningScreen());
-  }
-
-  void _ouvrirMesMedicaments() {
-    _push(const MedicamentListScreen());
   }
 
   void _ouvrirStatistiques() {
@@ -126,9 +336,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _header(),
-
                     const SizedBox(height: 8),
-
                     Text(
                       'home_greeting'.tr(args: [widget.userName]),
                       style: const TextStyle(
@@ -137,7 +345,6 @@ class _HomeScreenState extends State<HomeScreen> {
                         color: green,
                       ),
                     ),
-
                     Text(
                       'home_health_message'.tr(),
                       style: const TextStyle(
@@ -146,17 +353,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         color: grey,
                       ),
                     ),
-
                     const SizedBox(height: 18),
-
                     _prochainePriseCard(),
-
                     const SizedBox(height: 10),
-
                     _ajouterButton(),
-
                     const SizedBox(height: 16),
-
                     Row(
                       children: [
                         const Icon(Icons.dashboard, color: green, size: 20),
@@ -171,17 +372,15 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ],
                     ),
-
                     const SizedBox(height: 10),
-
                     Row(
                       children: [
                         Expanded(
                           child: _featureCard(
                             Icons.medication_outlined,
-                            'home_medicines'.tr(),
+                            'treatments_title'.tr(),
                             'home_view_treatments'.tr(),
-                            onTap: _ouvrirMesMedicaments,
+                            onTap: _ouvrirTraitements,
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -195,9 +394,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ],
                     ),
-
                     const SizedBox(height: 10),
-
                     Row(
                       children: [
                         Expanded(
@@ -219,9 +416,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ],
                     ),
-
                     const SizedBox(height: 10),
-
                     Row(
                       children: [
                         Expanded(
@@ -239,9 +434,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         Expanded(child: _seniorCard()),
                       ],
                     ),
-
                     const SizedBox(height: 18),
-
                     _rapportSuivi(),
                   ],
                 ),
@@ -271,9 +464,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: const Icon(Icons.medication, color: Colors.white, size: 22),
           ),
         ),
-
         const SizedBox(width: 8),
-
         const Text(
           'MediTrack',
           style: TextStyle(
@@ -282,22 +473,20 @@ class _HomeScreenState extends State<HomeScreen> {
             color: green,
           ),
         ),
-
         const Spacer(),
-
         ListenableBuilder(
           listenable: NotificationInboxStore.instance,
           builder: (context, _) {
-            final n = NotificationInboxStore.instance.items
-                .where((x) => x.isNew)
+            final unreadCount = NotificationInboxStore.instance.items
+                .where((item) => item.isNew)
                 .length;
 
             return IconButton(
               tooltip: 'notifications'.tr(),
               onPressed: _ouvrirNotifications,
               icon: Badge(
-                isLabelVisible: n > 0,
-                label: Text('$n'),
+                isLabelVisible: unreadCount > 0,
+                label: Text('$unreadCount'),
                 child: const Icon(
                   Icons.notifications_none,
                   color: textColor,
@@ -316,7 +505,6 @@ class _HomeScreenState extends State<HomeScreen> {
       animation: MedicamentStore.instance,
       builder: (context, _) {
         final items = MedicamentStore.instance.items;
-
         final MedicamentItem? first = items.isEmpty ? null : items.first;
 
         final String nom = first == null
@@ -348,9 +536,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 padding: EdgeInsets.only(top: 2),
                 child: Icon(Icons.medication_outlined, color: green, size: 27),
               ),
-
               const SizedBox(width: 8),
-
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -363,7 +549,6 @@ class _HomeScreenState extends State<HomeScreen> {
                         color: textColor,
                       ),
                     ),
-
                     Text(
                       nom,
                       maxLines: 1,
@@ -374,9 +559,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         color: textColor,
                       ),
                     ),
-
                     const SizedBox(height: 5),
-
                     Text(
                       detail,
                       style: const TextStyle(fontSize: 11, color: Colors.grey),
@@ -384,7 +567,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
-
               if (aPrendre)
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -423,7 +605,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 size: 16,
                 color: Colors.white,
               ),
-
               Expanded(
                 child: Column(
                   children: [
@@ -436,7 +617,6 @@ class _HomeScreenState extends State<HomeScreen> {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-
                     Text(
                       'home_add_new_treatment'.tr(),
                       textAlign: TextAlign.center,
@@ -449,7 +629,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
-
               const Icon(
                 Icons.add_circle_outline,
                 size: 24,
@@ -467,7 +646,6 @@ class _HomeScreenState extends State<HomeScreen> {
       listenable: PriseStore.instance,
       builder: (context, _) {
         final store = PriseStore.instance;
-
         final int taux = store.tauxObservance.clamp(0, 100);
 
         return Container(
@@ -488,9 +666,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   color: textColor,
                 ),
               ),
-
               const SizedBox(height: 8),
-
               Row(
                 children: [
                   Container(
@@ -510,9 +686,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       size: 30,
                     ),
                   ),
-
                   const SizedBox(width: 12),
-
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -525,7 +699,6 @@ class _HomeScreenState extends State<HomeScreen> {
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-
                         Text(
                           'home_effective_dose_rate'.tr(),
                           style: const TextStyle(
@@ -533,9 +706,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             color: textColor,
                           ),
                         ),
-
                         const SizedBox(height: 7),
-
                         ClipRRect(
                           borderRadius: BorderRadius.circular(10),
                           child: LinearProgressIndicator(
@@ -547,9 +718,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                         ),
-
                         const SizedBox(height: 4),
-
                         Text(
                           'home_doses_count'.tr(
                             args: [
@@ -578,7 +747,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _bottomNav({required bool modeSenior}) {
     return Container(
       margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-      height: seniorMode ? 48 : 38,
+      height: modeSenior ? 48 : 38,
       padding: const EdgeInsets.symmetric(horizontal: 3),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -594,7 +763,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           _navItem(
             icon: Icons.medication_outlined,
-            label: 'medication'.tr(),
+            label: 'treatments_title'.tr(),
             index: 1,
             currentIndex: 0,
           ),
@@ -632,16 +801,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
           switch (index) {
             case 1:
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const MedicamentListScreen()),
-              );
+              _ouvrirTraitements();
               break;
-
             case 2:
               Navigator.of(context)
                   .push(MaterialPageRoute(builder: (_) => HistoriqueScreen()));
               break;
-
             case 3:
               Navigator.of(
                 context,
@@ -660,9 +825,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ? const Color(0xFF1F7A52)
                   : const Color(0xFF8C9691),
             ),
-
             const SizedBox(height: 1),
-
             Text(
               label,
               maxLines: 1,
@@ -675,9 +838,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
               ),
             ),
-
             const SizedBox(height: 2),
-
             Container(
               width: 20,
               height: 2,
@@ -705,45 +866,47 @@ class _HomeScreenState extends State<HomeScreen> {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 76),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-          child: Row(
-            children: [
-              Icon(icon, color: iconColor, size: 22),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: textColor,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 86),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            child: Row(
+              children: [
+                Icon(icon, color: iconColor, size: 22),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: textColor,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF1E5A8A),
+                      const SizedBox(height: 4),
+                      Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF1E5A8A),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const Icon(Icons.chevron_right, color: darkGreen, size: 20),
-            ],
+                const Icon(Icons.chevron_right, color: darkGreen, size: 20),
+              ],
+            ),
           ),
         ),
       ),
@@ -761,9 +924,7 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Row(
         children: [
           const Icon(Icons.accessibility_new, color: green, size: 24),
-
           const SizedBox(width: 8),
-
           Expanded(
             child: Text(
               'senior_mode'.tr(),
@@ -774,12 +935,11 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
-
           Transform.scale(
             scale: 0.75,
             child: Switch(
               value: seniorMode,
-              activeThumbColor: green,
+              activeTrackColor: Colors.green,
               onChanged: (value) {
                 setState(() {
                   seniorMode = value;

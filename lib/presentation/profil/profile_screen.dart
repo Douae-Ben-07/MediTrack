@@ -4,17 +4,52 @@ import 'package:easy_localization/easy_localization.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/register_screen.dart' show AuthStore, AppUser;
 import '../screens/medicaments/add_medicament_screen.dart';
-import '../screens/medicaments/medicament_list_screen.dart';
+import '../screens/medicaments/traitements_list_screen.dart'
+    show TreatmentGroupViewData, TreatmentsListScreen;
 import '../screens/history/history_screen.dart';
-
 import '../widgets/custom_button.dart';
 
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({
+    super.key,
+    this.treatments = const <TreatmentGroupViewData>[],
+  });
+
+  /// Treatment groups are supplied by the existing app/Data layer.
+  /// This screen does not read or modify the database.
+  final List<TreatmentGroupViewData> treatments;
 
   static const Color backgroundColor = Color(0xFFEAF8F4);
   static const Color primaryColor = Color(0xFF168B70);
   static const Color darkGreen = Color(0xFF245B4D);
+
+  List<TreatmentGroupViewData> _buildTreatmentGroups() {
+    final medications = MedicamentStore.instance.items;
+    final Map<String, List<MedicamentItem>> grouped = {};
+    final Map<String, String> displayNames = {};
+
+    for (final medication in medications) {
+      final treatmentName = medication.nomTraitement.trim();
+      if (treatmentName.isEmpty) continue;
+      final key = treatmentName.toLowerCase();
+      displayNames.putIfAbsent(key, () => treatmentName);
+      grouped.putIfAbsent(key, () => <MedicamentItem>[]).add(medication);
+    }
+
+    return grouped.entries.map((entry) {
+      final groupMedications = entry.value;
+      final first = groupMedications.first;
+      final nextDose =
+          first.prochainePrise?.toString() ??
+          (first.heuresPrise.isNotEmpty ? first.heuresPrise.first : null);
+      return TreatmentGroupViewData(
+        id: 'treatment_${entry.key}',
+        name: displayNames[entry.key]!,
+        medications: List<MedicamentItem>.unmodifiable(groupMedications),
+        nextDoseTime: nextDose,
+      );
+    }).toList();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -63,7 +98,6 @@ class ProfileScreen extends StatelessWidget {
                         child: Column(
                           children: [
                             SizedBox(height: 10 * scale),
-
                             Container(
                               width: 94 * scale,
                               height: 94 * scale,
@@ -77,9 +111,7 @@ class ProfileScreen extends StatelessWidget {
                                 color: primaryColor,
                               ),
                             ),
-
                             SizedBox(height: 13 * scale),
-
                             Text(
                               user.nom.isEmpty ? 'your_name'.tr() : user.nom,
                               textAlign: TextAlign.center,
@@ -89,9 +121,7 @@ class ProfileScreen extends StatelessWidget {
                                 color: Colors.black,
                               ),
                             ),
-
                             SizedBox(height: 5 * scale),
-
                             Text(
                               user.email,
                               textAlign: TextAlign.center,
@@ -100,9 +130,7 @@ class ProfileScreen extends StatelessWidget {
                                 color: Colors.black54,
                               ),
                             ),
-
                             SizedBox(height: 25 * scale),
-
                             Container(
                               margin: EdgeInsets.symmetric(
                                 horizontal: isSenior ? 14 : 25,
@@ -129,9 +157,7 @@ class ProfileScreen extends StatelessWidget {
                                       ),
                                     ),
                                   ),
-
                                   _sectionDivider(),
-
                                   _profileItem(
                                     icon: Icons.phone,
                                     title: 'emergency_contact'.tr(),
@@ -144,7 +170,6 @@ class ProfileScreen extends StatelessWidget {
                                       ),
                                     ),
                                   ),
-
                                   Padding(
                                     padding: EdgeInsets.symmetric(
                                       vertical: 2 * scale,
@@ -155,7 +180,6 @@ class ProfileScreen extends StatelessWidget {
                                       color: const Color(0xFF9EAAA5),
                                     ),
                                   ),
-
                                   InkWell(
                                     onTap: () => _showLanguageDialog(context),
                                     child: Padding(
@@ -188,9 +212,7 @@ class ProfileScreen extends StatelessWidget {
                                       ),
                                     ),
                                   ),
-
                                   _sectionDivider(),
-
                                   TextButton(
                                     onPressed: () => _showLogoutDialog(context),
                                     child: Text(
@@ -204,13 +226,11 @@ class ProfileScreen extends StatelessWidget {
                                 ],
                               ),
                             ),
-
                             SizedBox(height: 20 * scale),
                           ],
                         ),
                       ),
               ),
-
               bottomNavigationBar: _bottomNav(context, isSenior),
             );
           },
@@ -310,10 +330,7 @@ class ProfileScreen extends StatelessWidget {
       trailing: selected ? const Icon(Icons.check, color: primaryColor) : null,
       onTap: () async {
         await context.setLocale(locale);
-
-        if (dialogContext.mounted) {
-          Navigator.pop(dialogContext);
-        }
+        if (dialogContext.mounted) Navigator.pop(dialogContext);
       },
     );
   }
@@ -332,16 +349,12 @@ class ProfileScreen extends StatelessWidget {
           TextButton(
             onPressed: () async {
               await AuthStore.instance.logout();
-
               try {
                 await MedicamentStore.instance.load(force: true);
                 await PriseStore.instance.load(force: true);
               } catch (_) {}
 
-              if (dialogContext.mounted) {
-                Navigator.pop(dialogContext);
-              }
-
+              if (dialogContext.mounted) Navigator.pop(dialogContext);
               if (context.mounted) {
                 Navigator.of(context).pushAndRemoveUntil(
                   MaterialPageRoute(builder: (_) => const LoginScreen()),
@@ -415,7 +428,10 @@ class ProfileScreen extends StatelessWidget {
               break;
             case 1:
               Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const MedicamentListScreen()),
+                MaterialPageRoute(
+                  builder: (_) =>
+                      TreatmentsListScreen(treatments: _buildTreatmentGroups()),
+                ),
               );
               break;
             case 2:
@@ -483,7 +499,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   void initState() {
     super.initState();
-
     nameController = TextEditingController(text: widget.user.nom);
     emailController = TextEditingController(text: widget.user.email);
     phoneController = TextEditingController(text: widget.user.telephone);
@@ -521,7 +536,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
 
     if (!mounted) return;
-
     if (error != null) {
       _message(
         error == 'email_exists'
@@ -530,7 +544,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       );
       return;
     }
-
     Navigator.pop(context);
   }
 
@@ -589,7 +602,6 @@ class _EmergencyContactScreenState extends State<EmergencyContactScreen> {
   @override
   void initState() {
     super.initState();
-
     contactNameController = TextEditingController(text: widget.user.contactNom);
     contactPhoneController = TextEditingController(
       text: widget.user.contactTel,
@@ -616,7 +628,6 @@ class _EmergencyContactScreenState extends State<EmergencyContactScreen> {
     );
 
     if (!mounted) return;
-
     Navigator.pop(context);
   }
 

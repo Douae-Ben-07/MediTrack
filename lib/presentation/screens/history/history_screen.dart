@@ -5,7 +5,13 @@ import 'package:sqflite/sqflite.dart';
 import '../../../data/database_helper.dart';
 import '../../notification/notification_screen.dart';
 import '../../widgets/custom_button.dart' show SeniorModeController;
-import '../medicaments/medicament_list_screen.dart';
+import '../medicaments/add_medicament_screen.dart'
+    show MedicamentItem, MedicamentStore;
+import '../medicaments/traitements_list_screen.dart'
+    show
+        TreatmentGroupViewData,
+        TreatmentsListScreen,
+        TreatmentMedicationUpdateCallback;
 import '../../profil/profile_screen.dart';
 
 const kBg = Color(0xFFEEF7F2);
@@ -33,7 +39,30 @@ class HistoriqueScreen extends StatefulWidget {
   final List<Prise>? prises;
   final VoidCallback? onBack;
 
-  const HistoriqueScreen({super.key, this.prises, this.onBack});
+  final List<TreatmentGroupViewData> treatments;
+  final VoidCallback? onAddTreatment;
+
+  final Future<bool> Function(TreatmentGroupViewData treatment)?
+  onDeleteTreatmentRequested;
+
+  final Future<bool> Function(
+    TreatmentGroupViewData treatment,
+    MedicamentItem medication,
+  )?
+  onDeleteMedicationRequested;
+
+  final TreatmentMedicationUpdateCallback? onUpdateMedicationRequested;
+
+  const HistoriqueScreen({
+    super.key,
+    this.prises,
+    this.onBack,
+    this.treatments = const <TreatmentGroupViewData>[],
+    this.onAddTreatment,
+    this.onDeleteTreatmentRequested,
+    this.onDeleteMedicationRequested,
+    this.onUpdateMedicationRequested,
+  });
 
   @override
   State<HistoriqueScreen> createState() => _HistoriqueScreenState();
@@ -45,8 +74,99 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
   @override
   void initState() {
     super.initState();
+
     if (widget.prises == null) {
       PriseStore.instance.load();
+    }
+  }
+
+  // =========================================================
+  // CHARGER LES MEDICAMENTS ET LES REGROUPER PAR TRAITEMENT
+  // =========================================================
+
+  Future<void> _openTreatments() async {
+    try {
+      // Charger les médicaments enregistrés dans la base de données.
+      await MedicamentStore.instance.load(force: true);
+
+      // Récupérer les médicaments actifs.
+      final List<MedicamentItem> medications = MedicamentStore.instance.actifs;
+
+      // Regrouper les médicaments selon leur nom de traitement.
+      final Map<String, List<MedicamentItem>> grouped = {};
+      final Map<String, String> treatmentNames = {};
+
+      for (final medication in medications) {
+        final treatmentName = medication.nomTraitement.trim();
+
+        final key = treatmentName.isEmpty
+            ? '__autres__'
+            : treatmentName.toLowerCase();
+
+        final displayName = treatmentName.isEmpty
+            ? 'Autres traitements'
+            : treatmentName;
+
+        grouped.putIfAbsent(key, () => <MedicamentItem>[]);
+
+        grouped[key]!.add(medication);
+
+        treatmentNames.putIfAbsent(key, () => displayName);
+      }
+
+      // Construire les groupes qui seront affichés.
+      final List<TreatmentGroupViewData> treatments = [];
+
+      for (final entry in grouped.entries) {
+        String? nextDose;
+
+        for (final medication in entry.value) {
+          final candidate =
+              medication.prochainePrise ??
+              (medication.heuresPrise.isNotEmpty
+                  ? medication.heuresPrise.first
+                  : null);
+
+          if (candidate != null && candidate.isNotEmpty) {
+            nextDose = candidate;
+            break;
+          }
+        }
+
+        treatments.add(
+          TreatmentGroupViewData(
+            id: entry.key,
+            name: treatmentNames[entry.key]!,
+            medications: entry.value,
+            nextDoseTime: nextDose,
+          ),
+        );
+      }
+
+      if (!mounted) return;
+
+      // Retourner à la page racine puis ouvrir Traitements.
+      final navigator = Navigator.of(context);
+
+      navigator.popUntil((route) => route.isFirst);
+
+      navigator.push(
+        MaterialPageRoute(
+          builder: (_) => TreatmentsListScreen(
+            treatments: treatments,
+            onAddTreatment: widget.onAddTreatment,
+            onDeleteRequested: widget.onDeleteTreatmentRequested,
+            onDeleteMedicationRequested: widget.onDeleteMedicationRequested,
+            onUpdateMedicationRequested: widget.onUpdateMedicationRequested,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erreur de chargement des traitements : $e')),
+      );
     }
   }
 
@@ -245,22 +365,26 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
 
     return Expanded(
       child: InkWell(
-        onTap: () {
+        onTap: () async {
           if (selected) return;
-
-          Navigator.of(context).popUntil((route) => route.isFirst);
 
           switch (index) {
             case 0:
+              Navigator.of(context).popUntil((route) => route.isFirst);
               break;
+
             case 1:
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const MedicamentListScreen()),
-              );
+              await _openTreatments();
               break;
+
             case 3:
-              Navigator.of(context)
-                  .push(MaterialPageRoute(builder: (_) => ProfileScreen()));
+              Navigator.of(context).popUntil((route) => route.isFirst);
+
+              if (!mounted) return;
+
+              Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const ProfileScreen()));
               break;
           }
         },
@@ -336,6 +460,7 @@ class PriseCard extends StatelessWidget {
     }
 
     final d = prise.date;
+
     final dateTxt =
         '${_two(d.day)}/${_two(d.month)} - ${_two(d.hour)}:${_two(d.minute)}';
 
@@ -418,6 +543,7 @@ class PriseStore extends ChangeNotifier {
 
   final List<Prise> _prises = [];
   bool _loaded = false;
+  int? _loadedUserId;
 
   List<Prise> get prises => List.unmodifiable(_prises);
 
@@ -430,21 +556,27 @@ class PriseStore extends ChangeNotifier {
       _prises.isEmpty ? 0 : (nbReussies * 100 / _prises.length).round();
 
   Future<int> _resolveUserId(Database db) async {
-    final users = await db.query('users', orderBy: 'id ASC', limit: 1);
-    if (users.isNotEmpty && users.first['id'] != null) {
-      return users.first['id'] as int;
-    }
-    return 1;
+    return MedicamentStore.instance.resolveActiveUserId(db);
+  }
+
+  void clearMemory() {
+    _prises.clear();
+    _loaded = false;
+    _loadedUserId = null;
+    notifyListeners();
   }
 
   PriseStatus _mapStatut(String raw) {
     final s = raw.toUpperCase();
-    if (s == 'OUBLIE' || s == 'OUBLIEE' || s == 'MISSED') {
+
+    if (s == 'OUBLIE' || s == 'OUBLIEE' || s == 'MISSED' || s == 'MANQUE') {
       return PriseStatus.oubliee;
     }
+
     if (s == 'RETARD' || s == 'EN_RETARD' || s == 'LATE') {
       return PriseStatus.enRetard;
     }
+
     return PriseStatus.reussie;
   }
 
@@ -452,29 +584,38 @@ class PriseStore extends ChangeNotifier {
     switch (status) {
       case PriseStatus.reussie:
         return 'PRIS';
+
       case PriseStatus.oubliee:
         return 'OUBLIE';
+
       case PriseStatus.enRetard:
         return 'RETARD';
     }
   }
 
   Future<void> load({bool force = false}) async {
-    if (_loaded && !force) return;
-
     try {
       final dbHelper = DatabaseHelper.instance;
       final db = await dbHelper.database;
       final userId = await _resolveUserId(db);
+
+      // Ne jamais réutiliser l'historique chargé pour un autre compte.
+      if (_loaded && !force && _loadedUserId == userId) return;
+
       final rows = await dbHelper.getHistoriqueCompletByUser(userId);
 
       final List<Prise> loaded = [];
+
       for (final row in rows) {
         final dt = DateTime.tryParse('${row['date_heure'] ?? ''}');
+
         if (dt == null) continue;
+
         final medNom = '${row['medicament_nom'] ?? 'Médicament'}';
         final dosage = '${row['dosage'] ?? ''}';
+
         final label = dosage.isEmpty ? medNom : '$medNom ($dosage)';
+
         final statut = _mapStatut('${row['statut'] ?? 'PRIS'}');
 
         loaded.add(
@@ -485,9 +626,13 @@ class PriseStore extends ChangeNotifier {
       _prises
         ..clear()
         ..addAll(loaded);
+
+      _loadedUserId = userId;
       _loaded = true;
       notifyListeners();
-    } catch (_) {}
+    } catch (_) {
+      // Keep the screen usable if the history query is temporarily unavailable.
+    }
   }
 
   bool estPrise(String medicament, DateTime date) {
@@ -500,55 +645,82 @@ class PriseStore extends ChangeNotifier {
   }
 
   Future<void> ajouter(Prise prise, {int? traitementId}) async {
-    _prises.removeWhere(
-      (p) => p.medicament == prise.medicament && p.date == prise.date,
-    );
-    _prises.add(prise);
-    notifyListeners();
-
-    if (prise.statut == PriseStatus.reussie) {
-      NotificationInboxStore.instance.add(
-        type: NotificationType.priseEffectuee,
-        title: 'Prise effectuée',
-        message: 'Vous avez pris ${prise.medicament}.',
-      );
-    }
-
     try {
       final dbHelper = DatabaseHelper.instance;
       final db = await dbHelper.database;
       final userId = await _resolveUserId(db);
 
-      int? resolvedTraitId = traitementId;
-      if (resolvedTraitId == null) {
+      if (_loadedUserId != userId) {
+        await load(force: true);
+      }
+
+      int? resolvedTraitId;
+
+      // Si l'appelant fournit un traitement, vérifier qu'il appartient
+      // réellement au compte actuellement connecté.
+      if (traitementId != null) {
+        final owned = await db.rawQuery(
+          '''
+          SELECT t.id
+          FROM traitements t
+          INNER JOIN medicaments m ON m.id = t.medicament_id
+          WHERE t.id = ? AND m.user_id = ?
+          LIMIT 1
+          ''',
+          [traitementId, userId],
+        );
+        if (owned.isNotEmpty) {
+          resolvedTraitId = owned.first['id'] as int?;
+        }
+      } else {
         final meds = await dbHelper.getMedicamentsByUser(userId);
+
         for (final m in meds) {
           final nom = '${m['nom'] ?? ''}';
-          if (nom.isNotEmpty && prise.medicament.contains(nom)) {
-            final medId = m['id'] as int?;
-            if (medId != null) {
-              final ts = await dbHelper.getTraitementsByMedicament(medId);
-              if (ts.isNotEmpty && ts.first['id'] != null) {
-                resolvedTraitId = ts.first['id'] as int;
-                break;
-              }
-            }
+          if (nom.isEmpty || !prise.medicament.contains(nom)) continue;
+
+          final medId = m['id'] as int?;
+          if (medId == null) continue;
+
+          final traitements = await dbHelper.getTraitementsByMedicament(medId);
+          if (traitements.isNotEmpty && traitements.first['id'] != null) {
+            resolvedTraitId = traitements.first['id'] as int;
+            break;
           }
         }
       }
 
-      if (resolvedTraitId != null) {
-        await db.insert('prises_log', {
-          'traitement_id': resolvedTraitId,
-          'date_heure': prise.date.toIso8601String(),
-          'statut': _toDbStatut(prise.statut),
-        });
+      // Sans traitement appartenant à ce compte, ne pas écrire de ligne.
+      if (resolvedTraitId == null) return;
+
+      await db.insert('prises_log', {
+        'traitement_id': resolvedTraitId,
+        'date_heure': prise.date.toIso8601String(),
+        'date_prevue': prise.date.toIso8601String(),
+        'statut': _toDbStatut(prise.statut),
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+
+      _prises.removeWhere(
+        (p) => p.medicament == prise.medicament && p.date == prise.date,
+      );
+      _prises.add(prise);
+      notifyListeners();
+
+      if (prise.statut == PriseStatus.reussie) {
+        NotificationInboxStore.instance.add(
+          type: NotificationType.priseEffectuee,
+          title: 'Prise effectuée',
+          message: 'Vous avez pris ${prise.medicament}.',
+        );
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Erreur enregistrement historique: $e');
+    }
   }
 
   void supprimer(DateTime date, String medicament) {
     _prises.removeWhere((p) => p.medicament == medicament && p.date == date);
+
     notifyListeners();
   }
 }

@@ -167,7 +167,7 @@
   "notifications_empty_description": "Vos notifications apparaîtront ici.",
   "notifications_new": "Nouveau",
   "notifications_nav_home": "Accueil",
-  "notifications_nav_medicines": "Médicament",
+
   "notifications_nav_history": "Historique",
   "notifications_nav_profile": "Profil",
   "notifications_profile_soon": "Profil : bientôt disponible",
@@ -191,7 +191,7 @@
   "report_medicine": "Médicament",
   "report_status": "Statut",
   "report_no_data": "Aucune donnée disponible",
-
+"edit_button": "Modifier",
   "senior_my_medicines": "Mes médicaments",
   "senior_exit_mode": "Quitter le mode senior",
   "senior_take_now": "À prendre maintenant",
@@ -206,7 +206,7 @@
   "validator_email_invalid": "Email invalide",
   "validator_password_min": "Minimum 6 caractères",
   "validator_number_invalid": "Entrez un nombre valide",
-
+ "save_changes": "Enregistrer les modifications",
   "med_schedule_undefined": "Horaire non défini",
   "med_stock": "Stock",
   "med_details_title": "Détails du médicament",
@@ -225,5 +225,19 @@
   "med_end_date": "Date de fin",
   "med_not_provided": "Non renseigné",
   "med_contact": "Contact",
-  "med_emergency_contact": "Contact d’urgence"
+  "med_emergency_contact": "Contact d’urgence",
+  "treatments_title": "Traitements",
+  "search_treatment_hint": "Rechercher un traitement...",
+  "no_treatments_added": "Aucun traitement ajouté",
+  "no_treatments_found": "Aucun traitement trouvé",
+  "press_plus_to_add_treatment": "Appuyez sur + pour ajouter un traitement",
+  "delete_treatment": "Supprimer",
+  "associated_treatment": "Traitement associé",
+  "treatment_name_label": "Nom du traitement",
+  "notifications_nav_medicines": "Traitements",
+  "treatment_add_callback_missing": "Reliez ce bouton au formulaire de création de traitement.",
+  "treatment_delete_callback_missing": "La suppression doit être reliée à la fonction de suppression fournie par Data.",
+  "treatment_delete_error": "Erreur lors de la suppression du traitement : {error}",
+  "medication_delete_callback_missing": "La suppression du médicament doit être reliée à la fonction existante de Data.",
+  "medication_delete_error": "Erreur lors de la suppression du médicament : {error}"
 }
