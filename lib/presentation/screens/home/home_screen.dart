@@ -272,7 +272,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  // Charger les médicaments et ouvrir la liste des traitements.
   Future<void> _ouvrirTraitements() async {
     await MedicamentStore.instance.load(force: true);
 
@@ -280,16 +279,20 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final treatments = _buildTreatmentGroups(MedicamentStore.instance.items);
 
+    final TreatmentMedicationUpdateCallback updateCallback =
+        widget.onUpdateMedicationRequested ?? _modifierMedicament;
+
     _push(
       TreatmentsListScreen(
         treatments: treatments,
-        onAddTreatment: () {
-          _ajouterMedicamentDepuisTraitements();
-        },
+
+        onAddTreatment: _ajouterMedicamentDepuisTraitements,
+
         onDeleteRequested: _supprimerTraitement,
+
         onDeleteMedicationRequested: _supprimerMedicament,
-        onUpdateMedicationRequested:
-            widget.onUpdateMedicationRequested ?? _modifierMedicament,
+
+        onUpdateMedicationRequested: updateCallback,
       ),
     );
   }

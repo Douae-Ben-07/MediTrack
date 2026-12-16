@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 
+import '../../../data/database_helper.dart';
+
 import '../../widgets/custom_button.dart';
 import 'add_medicament_screen.dart' show MedicamentItem;
 import '../../widgets/medicament_card.dart';
 import '../history/history_screen.dart';
 import '../../profil/profile_screen.dart';
 
-/// UI model only. Home/Profile build these groups from MedicamentStore items
-/// using nomTraitement. This screen only displays the groups and does not
-/// read or modify SQLite.
+/// UI model only.
 class TreatmentGroupViewData {
   const TreatmentGroupViewData({
     required this.id,
@@ -24,8 +24,6 @@ class TreatmentGroupViewData {
   final List<MedicamentItem> medications;
 }
 
-/// The UI forwards edited values to the existing Data/Backend update method.
-/// The callback owner is responsible for persistence and refreshing its data.
 typedef TreatmentMedicationUpdateCallback = Future<bool> Function(
   TreatmentGroupViewData treatment,
   MedicamentItem medication,
@@ -42,22 +40,18 @@ class TreatmentsListScreen extends StatefulWidget {
     this.onUpdateMedicationRequested,
   });
 
-  /// The list is grouped by treatment name in the parent screen.
   final List<TreatmentGroupViewData> treatments;
   final VoidCallback? onAddTreatment;
+
   final Future<bool> Function(TreatmentGroupViewData treatment)?
   onDeleteRequested;
 
-  /// Connect this to the existing medication-delete operation from Data.
-  /// No database operation is performed by these UI screens.
   final Future<bool> Function(
     TreatmentGroupViewData treatment,
     MedicamentItem medication,
   )?
   onDeleteMedicationRequested;
 
-  /// Existing Data/Backend update operation for a medication.
-  /// The UI passes the selected treatment, medication and edited form values.
   final TreatmentMedicationUpdateCallback? onUpdateMedicationRequested;
 
   @override
@@ -72,12 +66,17 @@ class _TreatmentsListScreenState extends State<TreatmentsListScreen> {
   static const Color _danger = Color(0xFFE96F75);
 
   String _query = '';
+
   final Set<String> _removedLocally = <String>{};
 
   List<TreatmentGroupViewData> get _filteredTreatments {
     final query = _query.trim().toLowerCase();
+
     return widget.treatments.where((treatment) {
-      if (_removedLocally.contains(treatment.id)) return false;
+      if (_removedLocally.contains(treatment.id)) {
+        return false;
+      }
+
       return query.isEmpty || treatment.name.toLowerCase().contains(query);
     }).toList();
   }
@@ -87,11 +86,13 @@ class _TreatmentsListScreenState extends State<TreatmentsListScreen> {
       _showMessage('Reliez ce bouton au formulaire de création de traitement.');
       return;
     }
+
     widget.onAddTreatment!.call();
   }
 
   Future<bool> _deleteTreatment(TreatmentGroupViewData treatment) async {
     final delete = widget.onDeleteRequested;
+
     if (delete == null) {
       _showMessage(
         'La suppression doit être reliée à la fonction fournie par Data.',
@@ -101,12 +102,19 @@ class _TreatmentsListScreenState extends State<TreatmentsListScreen> {
 
     try {
       final deleted = await delete(treatment);
+
       if (deleted && mounted) {
-        setState(() => _removedLocally.add(treatment.id));
+        setState(() {
+          _removedLocally.add(treatment.id);
+        });
       }
+
       return deleted;
     } catch (error) {
-      if (mounted) _showMessage('Erreur lors de la suppression : $error');
+      if (mounted) {
+        _showMessage('Erreur lors de la suppression : $error');
+      }
+
       return false;
     }
   }
@@ -151,11 +159,14 @@ class _TreatmentsListScreenState extends State<TreatmentsListScreen> {
 
   Widget _navItem(IconData icon, String label, int index) {
     final selected = index == 1;
+
     return Expanded(
       child: InkWell(
         onTap: () {
           if (selected) return;
+
           Navigator.of(context).popUntil((route) => route.isFirst);
+
           if (index == 2) {
             Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => HistoriqueScreen()));
@@ -205,6 +216,7 @@ class _TreatmentsListScreenState extends State<TreatmentsListScreen> {
       valueListenable: SeniorModeController.isSenior,
       builder: (context, senior, _) {
         final treatments = _filteredTreatments;
+
         return Scaffold(
           backgroundColor: _background,
           bottomNavigationBar: _bottomNav(),
@@ -272,7 +284,9 @@ class _TreatmentsListScreenState extends State<TreatmentsListScreen> {
                   SizedBox(height: senior ? 22 : 16),
                   TextField(
                     style: TextStyle(fontSize: senior ? 19 : 13),
-                    onChanged: (value) => setState(() => _query = value),
+                    onChanged: (value) {
+                      setState(() => _query = value);
+                    },
                     decoration: InputDecoration(
                       hintText: 'search_treatment_hint'.tr(),
                       hintStyle: TextStyle(
@@ -302,7 +316,7 @@ class _TreatmentsListScreenState extends State<TreatmentsListScreen> {
                         : ListView.separated(
                             padding: const EdgeInsets.only(bottom: 18),
                             itemCount: treatments.length,
-                            separatorBuilder: (_, __) =>
+                            separatorBuilder: (_, _) =>
                                 SizedBox(height: senior ? 18 : 14),
                             itemBuilder: (context, index) =>
                                 _treatmentCard(treatments[index], senior),
@@ -319,6 +333,7 @@ class _TreatmentsListScreenState extends State<TreatmentsListScreen> {
 
   Widget _emptyState(bool senior) {
     final noTreatments = widget.treatments.isEmpty;
+
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -326,7 +341,7 @@ class _TreatmentsListScreenState extends State<TreatmentsListScreen> {
           Icon(
             Icons.medical_services_outlined,
             size: senior ? 82 : 62,
-            color: _primary.withOpacity(0.45),
+            color: _primary.withValues(alpha: 0.45),
           ),
           SizedBox(height: senior ? 18 : 12),
           Text(
@@ -458,9 +473,7 @@ class _TreatmentsListScreenState extends State<TreatmentsListScreen> {
   }
 }
 
-/// Second level: medicines that belong to the selected treatment.
-/// All medication data is passed in by the parent/Data layer. This screen
-/// only filters and displays that data; it does not read or write SQLite.
+/// Second level: medicines belonging to the selected treatment.
 class TreatmentMedicationsScreen extends StatefulWidget {
   const TreatmentMedicationsScreen({
     super.key,
@@ -470,11 +483,13 @@ class TreatmentMedicationsScreen extends StatefulWidget {
   });
 
   final TreatmentGroupViewData treatment;
+
   final Future<bool> Function(
     TreatmentGroupViewData treatment,
     MedicamentItem medication,
   )?
   onDeleteMedicationRequested;
+
   final TreatmentMedicationUpdateCallback? onUpdateMedicationRequested;
 
   @override
@@ -491,15 +506,21 @@ class _TreatmentMedicationsScreenState
   static const Color _danger = Color(0xFFE96F75);
 
   String _query = '';
+
   final Set<String> _removedLocally = <String>{};
 
-  String _medicationKey(MedicamentItem item) =>
-      item.id?.toString() ?? '${item.nom}_${item.prochainePrise ?? ''}';
+  String _medicationKey(MedicamentItem item) {
+    return item.id?.toString() ?? '${item.nom}_${item.prochainePrise ?? ''}';
+  }
 
   List<MedicamentItem> get _filteredMedications {
     final query = _query.trim().toLowerCase();
+
     return widget.treatment.medications.where((item) {
-      if (_removedLocally.contains(_medicationKey(item))) return false;
+      if (_removedLocally.contains(_medicationKey(item))) {
+        return false;
+      }
+
       return query.isEmpty ||
           item.nom.toLowerCase().contains(query) ||
           item.dosage.toLowerCase().contains(query);
@@ -507,18 +528,31 @@ class _TreatmentMedicationsScreenState
   }
 
   Future<bool> _deleteMedication(MedicamentItem item) async {
-    final delete = widget.onDeleteMedicationRequested;
-    if (delete == null) {
-      _showMessage(
-        'La suppression doit être reliée à la fonction existante de Data.',
-      );
-      return false;
-    }
-
     try {
-      return await delete(widget.treatment, item);
+      // Si le parent fournit une fonction, on l'utilise.
+      final delete = widget.onDeleteMedicationRequested;
+
+      if (delete != null) {
+        return await delete(widget.treatment, item);
+      }
+
+      // Sinon, suppression directe dans SQLite.
+      final int? medicationId = item.id;
+
+      if (medicationId == null) {
+        _showMessage('Impossible de supprimer : ID du médicament absent.');
+        return false;
+      }
+
+      final deleted = await DatabaseHelper.instance.deleteMedicament(
+        medicationId,
+      );
+
+      return deleted > 0;
     } catch (error) {
-      if (mounted) _showMessage('Erreur lors de la suppression : $error');
+      if (mounted) {
+        _showMessage('Erreur lors de la suppression : $error');
+      }
       return false;
     }
   }
@@ -527,6 +561,58 @@ class _TreatmentMedicationsScreenState
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
   }
+
+  // ==========================================================
+  // SAVE MEDICATION
+  // ==========================================================
+
+  Future<bool> _saveMedication(
+    MedicamentItem item,
+    Map<String, String> updatedData,
+  ) async {
+    try {
+      // 1. Si le parent fournit déjà une fonction de mise à jour,
+      // on l'utilise en priorité.
+      final callback = widget.onUpdateMedicationRequested;
+
+      if (callback != null) {
+        return await callback(widget.treatment, item, updatedData);
+      }
+
+      // 2. Sinon, on sauvegarde directement dans SQLite.
+      final int? medicationId = item.id;
+
+      if (medicationId == null) {
+        if (mounted) {
+          _showMessage('Impossible de modifier ce médicament : ID absent.');
+        }
+        return false;
+      }
+
+      final bool saved = await DatabaseHelper.instance.updateMedicamentComplet(
+        medicamentId: medicationId,
+        data: updatedData,
+      );
+
+      if (saved && mounted) {
+        _showMessage('Modifications enregistrées.');
+      } else if (mounted) {
+        _showMessage('Échec de la sauvegarde.');
+      }
+
+      return saved;
+    } catch (error) {
+      if (mounted) {
+        _showMessage('Erreur lors de la sauvegarde : $error');
+      }
+
+      return false;
+    }
+  }
+
+  // ==========================================================
+  // OPEN MEDICATION DETAILS
+  // ==========================================================
 
   void _openMedication(MedicamentItem item) {
     Navigator.push(
@@ -543,13 +629,11 @@ class _TreatmentMedicationsScreenState
           dateDebut: item.dateDebut,
           dateFin: item.dateFin,
           contact: item.contact,
-          onSave: widget.onUpdateMedicationRequested == null
-              ? null
-              : (updatedData) => widget.onUpdateMedicationRequested!(
-                  widget.treatment,
-                  item,
-                  updatedData,
-                ),
+
+          // Important: the save callback is no longer null.
+          onSave: (updatedData) {
+            return _saveMedication(item, updatedData);
+          },
         ),
       ),
     );
@@ -577,11 +661,14 @@ class _TreatmentMedicationsScreenState
 
   Widget _navItem(IconData icon, String label, int index) {
     final selected = index == 1;
+
     return Expanded(
       child: InkWell(
         onTap: () {
           if (selected) return;
+
           Navigator.of(context).popUntil((route) => route.isFirst);
+
           if (index == 2) {
             Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => HistoriqueScreen()));
@@ -631,6 +718,7 @@ class _TreatmentMedicationsScreenState
       valueListenable: SeniorModeController.isSenior,
       builder: (context, senior, _) {
         final medications = _filteredMedications;
+
         return Scaffold(
           backgroundColor: _background,
           bottomNavigationBar: _bottomNav(),
@@ -683,7 +771,9 @@ class _TreatmentMedicationsScreenState
                   SizedBox(height: senior ? 20 : 14),
                   TextField(
                     style: TextStyle(fontSize: senior ? 18 : 12),
-                    onChanged: (value) => setState(() => _query = value),
+                    onChanged: (value) {
+                      setState(() => _query = value);
+                    },
                     decoration: InputDecoration(
                       hintText: 'search_medicine_hint'.tr(),
                       hintStyle: TextStyle(
@@ -724,7 +814,7 @@ class _TreatmentMedicationsScreenState
                         : ListView.separated(
                             padding: const EdgeInsets.only(bottom: 18),
                             itemCount: medications.length,
-                            separatorBuilder: (_, __) =>
+                            separatorBuilder: (_, _) =>
                                 SizedBox(height: senior ? 16 : 10),
                             itemBuilder: (context, index) =>
                                 _medicationCard(medications[index], senior),
@@ -749,7 +839,16 @@ class _TreatmentMedicationsScreenState
       direction: DismissDirection.endToStart,
       confirmDismiss: (_) => _deleteMedication(item),
       onDismissed: (_) {
-        setState(() => _removedLocally.add(_medicationKey(item)));
+        final medicationKey = _medicationKey(item);
+
+        setState(() {
+          // Retirer le médicament de la liste réellement affichée,
+          // pas seulement le masquer temporairement.
+          widget.treatment.medications.removeWhere(
+            (medication) => _medicationKey(medication) == medicationKey,
+          );
+          _removedLocally.add(medicationKey);
+        });
       },
       background: Container(
         alignment: Alignment.centerRight,

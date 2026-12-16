@@ -245,6 +245,23 @@
   "treatment_delete_callback_missing": "Deletion must be connected to the delete function provided by the Data layer.",
   "treatment_delete_error": "Error while deleting the treatment: {error}",
   "medication_delete_callback_missing": "Medication deletion must be connected to the existing delete function in the Data layer.",
-  "medication_delete_error": "Error while deleting the medication: {error}"
+  "medication_delete_error": "Error while deleting the medication: {error}",
+   "edit_medicine_title": "Edit medication",
+  "form": "Form",
+  "available_stock": "Available stock",
+  "intake_hours": "Medication intake times",
+  "hours_format_helper": "Separate times with | Example: 08:00 | 20:00",
+  "start_date_format": "Start date (DD/MM/YYYY)",
+  "end_date_format": "End date (DD/MM/YYYY)",
+  "save_changes": "Save changes",
+  "edit_button": "Edit",
+  "saving": "Saving...",
+  "validation_required": "{field} is required",
+  "validation_number_min": "{field} must be a number greater than or equal to {minimum}",
+  "validation_hours_format": "Use HH:mm format, example: 08:00 | 20:00",
+  "save_callback_missing": "Saving is not connected to the database.",
+  "medicine_updated_successfully": "Medication updated successfully.",
+  "medicine_update_failed": "Changes could not be saved.",
+  "medicine_update_error": "Error while updating: {error}"
 
 }

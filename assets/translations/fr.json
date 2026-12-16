@@ -191,7 +191,7 @@
   "report_medicine": "Médicament",
   "report_status": "Statut",
   "report_no_data": "Aucune donnée disponible",
-
+"edit_button": "Modifier",
   "senior_my_medicines": "Mes médicaments",
   "senior_exit_mode": "Quitter le mode senior",
   "senior_take_now": "À prendre maintenant",
@@ -206,7 +206,7 @@
   "validator_email_invalid": "Email invalide",
   "validator_password_min": "Minimum 6 caractères",
   "validator_number_invalid": "Entrez un nombre valide",
-
+ "save_changes": "Enregistrer les modifications",
   "med_schedule_undefined": "Horaire non défini",
   "med_stock": "Stock",
   "med_details_title": "Détails du médicament",

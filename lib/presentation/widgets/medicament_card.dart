@@ -2,15 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:easy_localization/easy_localization.dart';
 
+import 'dart:ui' as ui;
+
 const kGreen = Color(0xFF2F8F68);
 const kGreenDark = Color(0xFF1F7A52);
 const kRed = Color(0xFFE5484D);
 const kAmber = Color(0xFFD98A1B);
 const _mintBackground = Color(0xFFE8F5EE);
 
-/// The callback receives the edited values using the same keys as
-/// AddMedicamentScreen: nom, dosage, forme, quantite, seuil, contact,
-/// heure, frequence, heures, dateDebut and dateFin.
 typedef MedicamentSaveCallback = Future<bool> Function(
   Map<String, String> updatedData,
 );
@@ -149,6 +148,10 @@ class MedicamentCard extends StatelessWidget {
   }
 }
 
+// ============================================================
+// MEDICAMENT DETAIL SCREEN
+// ============================================================
+
 class MedicamentDetailScreen extends StatefulWidget {
   final String nom;
   final String dosage;
@@ -189,14 +192,17 @@ class _MedicamentDetailScreenState extends State<MedicamentDetailScreen> {
   late int _seuil;
   late int _frequence;
   late List<String> _heuresPrise;
+
   String? _dateDebut;
   String? _dateFin;
   String? _contact;
+
   bool _isSaving = false;
 
   @override
   void initState() {
     super.initState();
+
     _nom = widget.nom;
     _dosage = widget.dosage;
     _forme = widget.forme;
@@ -232,22 +238,17 @@ class _MedicamentDetailScreenState extends State<MedicamentDetailScreen> {
 
     if (!mounted || edited == null) return;
 
-    // The UI does not write to SQLite. The owning data layer must provide
-    // this callback and perform the actual update.
     if (widget.onSave == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Le formulaire est prêt, mais la sauvegarde doit être reliée à la fonction de mise à jour des données.',
-          ),
-        ),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('save_callback_missing'.tr())));
       return;
     }
 
     setState(() => _isSaving = true);
+
     try {
       final saved = await widget.onSave!(edited);
+
       if (!mounted) return;
 
       if (saved) {
@@ -255,34 +256,46 @@ class _MedicamentDetailScreenState extends State<MedicamentDetailScreen> {
           _nom = edited['nom'] ?? _nom;
           _dosage = edited['dosage'] ?? _dosage;
           _forme = edited['forme'] ?? _forme;
+
           _stock = int.tryParse(edited['quantite'] ?? '') ?? _stock;
+
           _seuil = int.tryParse(edited['seuil'] ?? '') ?? _seuil;
+
           _frequence = int.tryParse(edited['frequence'] ?? '') ?? _frequence;
+
           _heuresPrise = (edited['heures'] ?? '')
               .split('|')
               .where((value) => value.trim().isNotEmpty)
               .toList();
+
           _dateDebut = edited['dateDebut'];
           _dateFin = edited['dateFin'];
           _contact = edited['contact'];
+
           _isSaving = false;
         });
+
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Médicament modifié avec succès.')),
+          SnackBar(content: Text('medicine_updated_successfully'.tr())),
         );
       } else {
         setState(() => _isSaving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('La modification n’a pas été enregistrée.'),
-          ),
-        );
+
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('medicine_update_failed'.tr())));
       }
     } catch (error) {
       if (!mounted) return;
+
       setState(() => _isSaving = false);
+
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erreur pendant la modification : $error')),
+        SnackBar(
+          content: Text(
+            'medicine_update_error'.tr(namedArgs: {'error': error.toString()}),
+          ),
+        ),
       );
     }
   }
@@ -320,7 +333,9 @@ class _MedicamentDetailScreenState extends State<MedicamentDetailScreen> {
                   ),
                 ],
               ),
+
               const SizedBox(height: 20),
+
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(22),
@@ -364,36 +379,46 @@ class _MedicamentDetailScreenState extends State<MedicamentDetailScreen> {
                   ],
                 ),
               ),
+
               const SizedBox(height: 20),
+
               _sectionTitle('med_general_info'.tr()),
+
               _detailCard(
                 icon: Icons.medication_outlined,
                 titre: 'med_name'.tr(),
                 valeur: _nom,
               ),
+
               _detailCard(
                 icon: Icons.science_outlined,
                 titre: 'med_dosage'.tr(),
                 valeur: _dosage,
               ),
+
               _detailCard(
                 icon: Icons.category_outlined,
                 titre: 'med_form'.tr(),
                 valeur: _forme,
               ),
+
               _detailCard(
                 icon: Icons.inventory_2_outlined,
                 titre: 'med_available_quantity'.tr(),
                 valeur: '$_stock',
               ),
+
               _detailCard(
                 icon: Icons.notifications_outlined,
                 titre: 'med_alert_threshold'.tr(),
                 valeur: '$_seuil',
                 valeurColor: faible ? kRed : kGreenDark,
               ),
+
               const SizedBox(height: 15),
+
               _sectionTitle('med_intake_schedule'.tr()),
+
               _detailCard(
                 icon: Icons.repeat,
                 titre: 'med_frequency'.tr(),
@@ -401,6 +426,7 @@ class _MedicamentDetailScreenState extends State<MedicamentDetailScreen> {
                   namedArgs: {'count': _frequence.toString()},
                 ),
               ),
+
               ...List.generate(
                 _heuresPrise.length,
                 (index) => _detailCard(
@@ -411,8 +437,11 @@ class _MedicamentDetailScreenState extends State<MedicamentDetailScreen> {
                   valeur: _heuresPrise[index],
                 ),
               ),
+
               const SizedBox(height: 15),
+
               _sectionTitle('med_treatment_duration'.tr()),
+
               _detailCard(
                 icon: Icons.calendar_today_outlined,
                 titre: 'med_start_date'.tr(),
@@ -420,6 +449,7 @@ class _MedicamentDetailScreenState extends State<MedicamentDetailScreen> {
                     ? _dateDebut!
                     : 'med_not_provided'.tr(),
               ),
+
               _detailCard(
                 icon: Icons.event_available_outlined,
                 titre: 'med_end_date'.tr(),
@@ -427,8 +457,11 @@ class _MedicamentDetailScreenState extends State<MedicamentDetailScreen> {
                     ? _dateFin!
                     : 'med_not_provided'.tr(),
               ),
+
               const SizedBox(height: 15),
+
               _sectionTitle('med_contact'.tr()),
+
               _detailCard(
                 icon: Icons.phone_outlined,
                 titre: 'med_emergency_contact'.tr(),
@@ -436,7 +469,9 @@ class _MedicamentDetailScreenState extends State<MedicamentDetailScreen> {
                     ? _contact!
                     : 'med_not_provided'.tr(),
               ),
+
               const SizedBox(height: 18),
+
               SizedBox(
                 width: double.infinity,
                 height: 52,
@@ -452,7 +487,7 @@ class _MedicamentDetailScreenState extends State<MedicamentDetailScreen> {
                           ),
                         )
                       : const Icon(Icons.edit_outlined),
-                  label: Text(_isSaving ? 'Enregistrement...' : 'Modifier'),
+                  label: Text(_isSaving ? 'saving'.tr() : 'edit_button'.tr()),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: kGreenDark,
                     foregroundColor: Colors.white,
@@ -528,8 +563,10 @@ class _MedicamentDetailScreenState extends State<MedicamentDetailScreen> {
   }
 }
 
-/// Editing UI only. It returns the changed fields to MedicamentDetailScreen;
-/// persistence is delegated to the onSave callback owned by the data layer.
+// ============================================================
+// MEDICAMENT EDIT SCREEN
+// ============================================================
+
 class MedicamentEditScreen extends StatefulWidget {
   final String nom;
   final String dosage;
@@ -562,6 +599,7 @@ class MedicamentEditScreen extends StatefulWidget {
 
 class _MedicamentEditScreenState extends State<MedicamentEditScreen> {
   final _formKey = GlobalKey<FormState>();
+
   late final TextEditingController _nomCtrl;
   late final TextEditingController _dosageCtrl;
   late final TextEditingController _formeCtrl;
@@ -576,6 +614,7 @@ class _MedicamentEditScreenState extends State<MedicamentEditScreen> {
   @override
   void initState() {
     super.initState();
+
     _nomCtrl = TextEditingController(text: widget.nom);
     _dosageCtrl = TextEditingController(text: widget.dosage);
     _formeCtrl = TextEditingController(text: widget.forme);
@@ -600,35 +639,55 @@ class _MedicamentEditScreenState extends State<MedicamentEditScreen> {
     _dateDebutCtrl.dispose();
     _dateFinCtrl.dispose();
     _contactCtrl.dispose();
+
     super.dispose();
   }
 
+  // ==========================================================
+  // VALIDATION
+  // ==========================================================
+
   String? _required(String? value, String label) {
-    if (value == null || value.trim().isEmpty) return '$label obligatoire';
+    if (value == null || value.trim().isEmpty) {
+      return 'validation_required'.tr(namedArgs: {'field': label});
+    }
+
     return null;
   }
 
   String? _validNumber(String? value, String label, {int minimum = 0}) {
     final number = int.tryParse((value ?? '').trim());
+
     if (number == null || number < minimum) {
-      return '$label doit être un nombre supérieur ou égal à $minimum';
+      return 'validation_number_min'.tr(
+        namedArgs: {'field': label, 'minimum': minimum.toString()},
+      );
     }
+
     return null;
   }
 
   String? _validHours(String? value) {
     final input = (value ?? '').trim();
+
     if (input.isEmpty) return null;
+
     final hours = input
         .split(RegExp(r'\s*[|,;]\s*'))
         .where((item) => item.isNotEmpty);
+
     for (final hour in hours) {
       if (!RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(hour)) {
-        return 'Utilise le format HH:mm, par exemple 08:00 | 20:00';
+        return 'validation_hours_format'.tr();
       }
     }
+
     return null;
   }
+
+  // ==========================================================
+  // SAVE
+  // ==========================================================
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
@@ -638,6 +697,21 @@ class _MedicamentEditScreenState extends State<MedicamentEditScreen> {
         .where((value) => value.trim().isNotEmpty)
         .map((value) => value.trim())
         .toList();
+
+    final frequence = int.tryParse(_frequenceCtrl.text.trim()) ?? 1;
+
+    if (heures.length != frequence) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'validation_hours_count'.tr(
+              namedArgs: {'count': frequence.toString()},
+            ),
+          ),
+        ),
+      );
+      return;
+    }
 
     final data = <String, String>{
       'nom': _nomCtrl.text.trim(),
@@ -655,6 +729,10 @@ class _MedicamentEditScreenState extends State<MedicamentEditScreen> {
 
     Navigator.pop(context, data);
   }
+
+  // ==========================================================
+  // FORM FIELD
+  // ==========================================================
 
   Widget _field({
     required TextEditingController controller,
@@ -688,110 +766,131 @@ class _MedicamentEditScreenState extends State<MedicamentEditScreen> {
     );
   }
 
+  // ==========================================================
+  // BUILD
+  // ==========================================================
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _mintBackground,
-      appBar: AppBar(
+    final isArabic = context.locale.languageCode == 'ar';
+
+    return Directionality(
+      textDirection: isArabic ? ui.TextDirection.rtl : ui.TextDirection.ltr,
+      child: Scaffold(
         backgroundColor: _mintBackground,
-        foregroundColor: kGreenDark,
-        elevation: 0,
-        title: const Text(
-          'Modifier le médicament',
-          style: TextStyle(fontWeight: FontWeight.bold),
+        appBar: AppBar(
+          backgroundColor: _mintBackground,
+          foregroundColor: kGreenDark,
+          elevation: 0,
+          title: Text(
+            'edit_medicine_title'.tr(),
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
         ),
-      ),
-      body: SafeArea(
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-            children: [
-              _field(
-                controller: _nomCtrl,
-                label: 'Nom du médicament',
-                icon: Icons.medication_outlined,
-                validator: (value) => _required(value, 'Le nom'),
-              ),
-              _field(
-                controller: _dosageCtrl,
-                label: 'Dosage',
-                icon: Icons.science_outlined,
-                validator: (value) => _required(value, 'Le dosage'),
-              ),
-              _field(
-                controller: _formeCtrl,
-                label: 'Forme',
-                icon: Icons.category_outlined,
-                validator: (value) => _required(value, 'La forme'),
-              ),
-              _field(
-                controller: _stockCtrl,
-                label: 'Stock disponible',
-                icon: Icons.inventory_2_outlined,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                validator: (value) =>
-                    _validNumber(value, 'Le stock disponible'),
-              ),
-              _field(
-                controller: _seuilCtrl,
-                label: 'Seuil d’alerte',
-                icon: Icons.notifications_outlined,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                validator: (value) => _validNumber(value, 'Le seuil'),
-              ),
-              _field(
-                controller: _frequenceCtrl,
-                label: 'Fréquence (fois par jour)',
-                icon: Icons.repeat,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                validator: (value) =>
-                    _validNumber(value, 'La fréquence', minimum: 1),
-              ),
-              _field(
-                controller: _heuresCtrl,
-                label: 'Heures de prise',
-                icon: Icons.access_time,
-                validator: _validHours,
-                helper: 'Sépare les heures par | : 08:00 | 20:00',
-              ),
-              _field(
-                controller: _dateDebutCtrl,
-                label: 'Date de début (JJ/MM/AAAA)',
-                icon: Icons.calendar_today_outlined,
-              ),
-              _field(
-                controller: _dateFinCtrl,
-                label: 'Date de fin (JJ/MM/AAAA)',
-                icon: Icons.event_available_outlined,
-              ),
-              _field(
-                controller: _contactCtrl,
-                label: 'Contact d’urgence',
-                icon: Icons.phone_outlined,
-                keyboardType: TextInputType.phone,
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 52,
-                child: ElevatedButton.icon(
-                  onPressed: _submit,
-                  icon: const Icon(Icons.save_outlined),
-                  label: const Text('Enregistrer les modifications'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: kGreenDark,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+        body: SafeArea(
+          child: Form(
+            key: _formKey,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              children: [
+                _field(
+                  controller: _nomCtrl,
+                  label: 'medicine_name'.tr(),
+                  icon: Icons.medication_outlined,
+                  validator: (value) => _required(value, 'medicine_name'.tr()),
+                ),
+
+                _field(
+                  controller: _dosageCtrl,
+                  label: 'dosage'.tr(),
+                  icon: Icons.science_outlined,
+                  validator: (value) => _required(value, 'dosage'.tr()),
+                ),
+
+                _field(
+                  controller: _formeCtrl,
+                  label: 'form'.tr(),
+                  icon: Icons.category_outlined,
+                  validator: (value) => _required(value, 'form'.tr()),
+                ),
+
+                _field(
+                  controller: _stockCtrl,
+                  label: 'available_stock'.tr(),
+                  icon: Icons.inventory_2_outlined,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  validator: (value) =>
+                      _validNumber(value, 'available_stock'.tr()),
+                ),
+
+                _field(
+                  controller: _seuilCtrl,
+                  label: 'alert_threshold'.tr(),
+                  icon: Icons.notifications_outlined,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  validator: (value) =>
+                      _validNumber(value, 'alert_threshold'.tr()),
+                ),
+
+                _field(
+                  controller: _frequenceCtrl,
+                  label: 'frequency_per_day'.tr(),
+                  icon: Icons.repeat,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  validator: (value) =>
+                      _validNumber(value, 'frequency_per_day'.tr(), minimum: 1),
+                ),
+
+                _field(
+                  controller: _heuresCtrl,
+                  label: 'intake_hours'.tr(),
+                  icon: Icons.access_time,
+                  validator: _validHours,
+                  helper: 'hours_format_helper'.tr(),
+                ),
+
+                _field(
+                  controller: _dateDebutCtrl,
+                  label: 'start_date_format'.tr(),
+                  icon: Icons.calendar_today_outlined,
+                ),
+
+                _field(
+                  controller: _dateFinCtrl,
+                  label: 'end_date_format'.tr(),
+                  icon: Icons.event_available_outlined,
+                ),
+
+                _field(
+                  controller: _contactCtrl,
+                  label: 'emergency_contact'.tr(),
+                  icon: Icons.phone_outlined,
+                  keyboardType: TextInputType.phone,
+                ),
+
+                const SizedBox(height: 8),
+
+                SizedBox(
+                  height: 52,
+                  child: ElevatedButton.icon(
+                    onPressed: _submit,
+                    icon: const Icon(Icons.save_outlined),
+                    label: Text('save_changes'.tr()),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: kGreenDark,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
