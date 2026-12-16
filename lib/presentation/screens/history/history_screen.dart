@@ -543,6 +543,7 @@ class PriseStore extends ChangeNotifier {
 
   final List<Prise> _prises = [];
   bool _loaded = false;
+  int? _loadedUserId;
 
   List<Prise> get prises => List.unmodifiable(_prises);
 
@@ -555,19 +556,20 @@ class PriseStore extends ChangeNotifier {
       _prises.isEmpty ? 0 : (nbReussies * 100 / _prises.length).round();
 
   Future<int> _resolveUserId(Database db) async {
-    final users = await db.query('users', orderBy: 'id ASC', limit: 1);
+    return MedicamentStore.instance.resolveActiveUserId(db);
+  }
 
-    if (users.isNotEmpty && users.first['id'] != null) {
-      return users.first['id'] as int;
-    }
-
-    return 1;
+  void clearMemory() {
+    _prises.clear();
+    _loaded = false;
+    _loadedUserId = null;
+    notifyListeners();
   }
 
   PriseStatus _mapStatut(String raw) {
     final s = raw.toUpperCase();
 
-    if (s == 'OUBLIE' || s == 'OUBLIEE' || s == 'MISSED') {
+    if (s == 'OUBLIE' || s == 'OUBLIEE' || s == 'MISSED' || s == 'MANQUE') {
       return PriseStatus.oubliee;
     }
 
@@ -592,12 +594,13 @@ class PriseStore extends ChangeNotifier {
   }
 
   Future<void> load({bool force = false}) async {
-    if (_loaded && !force) return;
-
     try {
       final dbHelper = DatabaseHelper.instance;
       final db = await dbHelper.database;
       final userId = await _resolveUserId(db);
+
+      // Ne jamais réutiliser l'historique chargé pour un autre compte.
+      if (_loaded && !force && _loadedUserId == userId) return;
 
       final rows = await dbHelper.getHistoriqueCompletByUser(userId);
 
@@ -624,6 +627,7 @@ class PriseStore extends ChangeNotifier {
         ..clear()
         ..addAll(loaded);
 
+      _loadedUserId = userId;
       _loaded = true;
       notifyListeners();
     } catch (_) {
@@ -641,58 +645,76 @@ class PriseStore extends ChangeNotifier {
   }
 
   Future<void> ajouter(Prise prise, {int? traitementId}) async {
-    _prises.removeWhere(
-      (p) => p.medicament == prise.medicament && p.date == prise.date,
-    );
-
-    _prises.add(prise);
-    notifyListeners();
-
-    if (prise.statut == PriseStatus.reussie) {
-      NotificationInboxStore.instance.add(
-        type: NotificationType.priseEffectuee,
-        title: 'Prise effectuée',
-        message: 'Vous avez pris ${prise.medicament}.',
-      );
-    }
-
     try {
       final dbHelper = DatabaseHelper.instance;
       final db = await dbHelper.database;
       final userId = await _resolveUserId(db);
 
-      int? resolvedTraitId = traitementId;
+      if (_loadedUserId != userId) {
+        await load(force: true);
+      }
 
-      if (resolvedTraitId == null) {
+      int? resolvedTraitId;
+
+      // Si l'appelant fournit un traitement, vérifier qu'il appartient
+      // réellement au compte actuellement connecté.
+      if (traitementId != null) {
+        final owned = await db.rawQuery(
+          '''
+          SELECT t.id
+          FROM traitements t
+          INNER JOIN medicaments m ON m.id = t.medicament_id
+          WHERE t.id = ? AND m.user_id = ?
+          LIMIT 1
+          ''',
+          [traitementId, userId],
+        );
+        if (owned.isNotEmpty) {
+          resolvedTraitId = owned.first['id'] as int?;
+        }
+      } else {
         final meds = await dbHelper.getMedicamentsByUser(userId);
 
         for (final m in meds) {
           final nom = '${m['nom'] ?? ''}';
+          if (nom.isEmpty || !prise.medicament.contains(nom)) continue;
 
-          if (nom.isNotEmpty && prise.medicament.contains(nom)) {
-            final medId = m['id'] as int?;
+          final medId = m['id'] as int?;
+          if (medId == null) continue;
 
-            if (medId != null) {
-              final ts = await dbHelper.getTraitementsByMedicament(medId);
-
-              if (ts.isNotEmpty && ts.first['id'] != null) {
-                resolvedTraitId = ts.first['id'] as int;
-                break;
-              }
-            }
+          final traitements = await dbHelper.getTraitementsByMedicament(medId);
+          if (traitements.isNotEmpty && traitements.first['id'] != null) {
+            resolvedTraitId = traitements.first['id'] as int;
+            break;
           }
         }
       }
 
-      if (resolvedTraitId != null) {
-        await db.insert('prises_log', {
-          'traitement_id': resolvedTraitId,
-          'date_heure': prise.date.toIso8601String(),
-          'statut': _toDbStatut(prise.statut),
-        });
+      // Sans traitement appartenant à ce compte, ne pas écrire de ligne.
+      if (resolvedTraitId == null) return;
+
+      await db.insert('prises_log', {
+        'traitement_id': resolvedTraitId,
+        'date_heure': prise.date.toIso8601String(),
+        'date_prevue': prise.date.toIso8601String(),
+        'statut': _toDbStatut(prise.statut),
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+
+      _prises.removeWhere(
+        (p) => p.medicament == prise.medicament && p.date == prise.date,
+      );
+      _prises.add(prise);
+      notifyListeners();
+
+      if (prise.statut == PriseStatus.reussie) {
+        NotificationInboxStore.instance.add(
+          type: NotificationType.priseEffectuee,
+          title: 'Prise effectuée',
+          message: 'Vous avez pris ${prise.medicament}.',
+        );
       }
-    } catch (_) {
-      // Database errors must not crash the history UI.
+    } catch (e) {
+      debugPrint('Erreur enregistrement historique: $e');
     }
   }
 

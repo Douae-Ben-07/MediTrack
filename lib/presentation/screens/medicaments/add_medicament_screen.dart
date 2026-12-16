@@ -140,6 +140,7 @@ class MedicamentStore extends ChangeNotifier {
 
   final List<MedicamentItem> _items = [];
   bool _loaded = false;
+  int? _loadedUserId;
 
   List<MedicamentItem> get items => List.unmodifiable(_items);
 
@@ -149,62 +150,47 @@ class MedicamentStore extends ChangeNotifier {
 
   Future<int> resolveActiveUserId([Database? existingDb]) async {
     final db = existingDb ?? await DatabaseHelper.instance.database;
-    final currentEmail = AuthStore.instance.currentUser?.email.trim() ?? '';
+    final currentUser = AuthStore.instance.currentUser;
 
-    if (currentEmail.isNotEmpty) {
-      final matched = await db.query(
-        'users',
-        where: 'LOWER(username) = LOWER(?)',
-        whereArgs: [currentEmail],
-        limit: 1,
-      );
-      if (matched.isNotEmpty && matched.first['id'] != null) {
-        return matched.first['id'] as int;
-      }
-      final currentUser = AuthStore.instance.currentUser!;
-      return await db.insert('users', {
-        'username': currentUser.email,
-        'password': currentUser.password,
-        'nom_complet': currentUser.nom,
-      });
+    // Ne jamais rattacher des données à un autre compte lorsqu'aucune
+    // session n'est ouverte.
+    if (currentUser == null || currentUser.email.trim().isEmpty) {
+      throw StateError('Aucun utilisateur connecté.');
     }
 
-    final users = await db.query('users', orderBy: 'id DESC', limit: 1);
-    if (users.isNotEmpty && users.first['id'] != null) {
-      return users.first['id'] as int;
+    final email = currentUser.email.trim().toLowerCase();
+    final matched = await db.query(
+      'users',
+      where: 'LOWER(username) = ?',
+      whereArgs: [email],
+      limit: 1,
+    );
+
+    if (matched.isNotEmpty && matched.first['id'] != null) {
+      return matched.first['id'] as int;
     }
 
+    // Créer l'entrée SQLite uniquement pour le compte actuellement connecté.
     return await db.insert('users', {
-      'username': 'meditrack_user',
-      'password': 'password123',
-      'nom_complet': 'Utilisateur MediTrack',
+      'username': email,
+      'password': currentUser.password,
+      'nom_complet': currentUser.nom,
     });
   }
 
   void clearMemory() {
     _items.clear();
     _loaded = false;
+    _loadedUserId = null;
     notifyListeners();
   }
 
   Future<void> load({bool force = false}) async {
-    if (_loaded && !force) return;
-
     final db = await DatabaseHelper.instance.database;
     final userId = await resolveActiveUserId(db);
 
-    // --- DEBUG (a supprimer apres) ---
-    final allUsers = await db.query('users');
-    final allMeds = await db.query('medicaments');
-    debugPrint(
-      'USER ACTIF = $userId | email = ${AuthStore.instance.currentUser?.email}',
-    );
-    debugPrint(
-      'USERS = ${allUsers.map((u) => {'id': u['id'], 'username': u['username']}).toList()}',
-    );
-    debugPrint(
-      'MEDS = ${allMeds.map((m) => {'id': m['id'], 'nom': m['nom'], 'user_id': m['user_id']}).toList()}',
-    );
+    // Le cache est valide uniquement pour le compte qui l'a chargé.
+    if (_loaded && !force && _loadedUserId == userId) return;
 
     final rows = await DatabaseHelper.instance.getMedicamentsByUser(userId);
 
@@ -234,6 +220,7 @@ class MedicamentStore extends ChangeNotifier {
     _items
       ..clear()
       ..addAll(loadedItems);
+    _loadedUserId = userId;
     _loaded = true;
     notifyListeners();
   }
