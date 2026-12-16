@@ -5,13 +5,13 @@ import '../domain/models/traitement_model.dart';
 import 'missed_dose_alarm.dart';
 import 'notification_service.dart';
 
-/// Façade utilisée par l'interface. Toute la logique (alarme, rappel,
-/// boutons) est dans NotificationService, pour éviter deux plugins qui
-/// s'écrasent l'un l'autre (même id, callbacks perdus).
+// Façade utilisee par l'interface. Toute la logique (alarme, rappel,
+// boutons) est dans NotificationService, pour eviter deux plugins qui
+// s'ecrasent l'un l'autre (meme id, callbacks perdus).
 class AlarmService {
   static Future<void> init() async {
     await NotificationService.init();
-    await MissedDoseAlarm.init(); // alarme "dose manquée" (SMS après 30 min)
+    await MissedDoseAlarm.init(); // alarme "dose manquee" (SMS apres 30 min)
   }
 
   static Future<void> programmerAlarmeTraitement({
@@ -43,7 +43,7 @@ class AlarmService {
       stockFaible: medicament.isStockCritique(),
     );
 
-    // SMS au tuteur si la dose n'est pas prise 30 min après l'heure prévue.
+    // SMS au tuteur si la dose n'est pas prise 30 min après l'heure prevue.
     await MissedDoseAlarm.schedule(traitementId: id, heurePrevue: heurePrise);
   }
 

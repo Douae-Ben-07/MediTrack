@@ -4,11 +4,11 @@ import 'package:flutter_tts/flutter_tts.dart';
 class TtsService {
   TtsService._internal();
 
-  /// Instance unique. Tous les appels (TtsService() ou TtsService.instance)
-  /// utilisent le même objet, donc la même langue.
+  // Instance unique. Tous les appels (TtsService() ou TtsService.instance)
+  // utilisent le meme objet, donc la meme langue.
   static final TtsService instance = TtsService._internal();
 
-  /// Garde la compatibilité avec les fichiers qui appellent TtsService().
+  // Garde la compatibilite avec les fichiers qui appellent TtsService().
   factory TtsService() => instance;
 
   final FlutterTts flutterTts = FlutterTts();
@@ -17,8 +17,8 @@ class TtsService {
   bool isSpeaking = false;
   String currentLanguage = 'fr-FR';
 
-  /// Convertit le code de langue de l'application ('fr', 'en', 'ar')
-  /// en code TTS ('fr-FR', 'en-US', 'ar-SA').
+  // Convertit le code de langue de l'application ('fr', 'en', 'ar')
+  // en code TTS ('fr-FR', 'en-US', 'ar-SA').
   static String codeTts(String langue) {
     switch (langue) {
       case 'ar':

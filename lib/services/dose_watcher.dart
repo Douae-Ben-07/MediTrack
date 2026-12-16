@@ -100,7 +100,7 @@ class DoseWatcher {
             continue;
           }
 
-          // Dose manquée : on la note d'abord (évite les SMS en double).
+          // Dose manquee : on la note d'abord (evite les SMS en double).
           await DatabaseHelper.instance.insertPriseLog(
             tid,
             'MANQUE',

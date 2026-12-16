@@ -31,12 +31,12 @@ class MissedDoseAlarm {
     await AndroidAlarmManager.initialize();
   }
 
-  /// Demander la permission SMS lorsque l'application est ouverte.
+  // Demander la permission SMS lorsque l'application est ouverte.
   static Future<bool> demanderPermissionSms() async {
     return await TelephonySMS().requestPermission();
   }
 
-  /// Programmer une alarme après le délai de 30 minutes.
+  // Programmer une alarme apres le delai de 30 minutes.
   static Future<void> schedule({
     required int traitementId,
     required DateTime heurePrevue,
@@ -60,9 +60,9 @@ class MissedDoseAlarm {
     );
   }
 
-  /// L'utilisateur touche "Je ne prends pas" sur l'alarme : la dose est
-  /// enregistrée MANQUE tout de suite (historique), mais le SMS au tuteur
-  /// part seulement 30 minutes après l'heure prévue (missedDoseCallback).
+  // L'utilisateur touche "Je ne prends pas" sur l'alarme : la dose est
+  // enregistree MANQUE tout de suite (historique), mais le SMS au tuteur
+  // part seulement 30 minutes apres l'heure prevue (missedDoseCallback).
   static Future<void> declarerManquee(int tid) async {
     try {
       final db = await DatabaseHelper.instance.database;
@@ -84,7 +84,7 @@ class MissedDoseAlarm {
       final mm = parts.length == 2 ? int.tryParse(parts[1]) : null;
       if (hh == null || mm == null) return;
 
-      // Dose concernée = la plus récente heure prévue déjà passée.
+      // Dose concernee = la plus recente heure prevue deja passee.
       final now = DateTime.now();
       var prevue = DateTime(now.year, now.month, now.day, hh, mm);
       if (prevue.isAfter(now)) prevue = prevue.subtract(const Duration(days: 1));
@@ -95,7 +95,7 @@ class MissedDoseAlarm {
         datePrevue: prevue,
       );
 
-      // Mémoriser que le bouton a été touché : le SMS partira à +30 min.
+      // Memoriser que le bouton a ete touche : le SMS partira a +30 min.
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_cleBouton(tid, prevue), true);
     } catch (e) {
@@ -107,11 +107,11 @@ class MissedDoseAlarm {
 String _cleBouton(int tid, DateTime prevue) =>
     'pas_pris_${tid}_${prevue.year}${prevue.month}${prevue.day}';
 
-/// Appelée 30 minutes après l'heure prévue. Enregistre MANQUE si besoin, puis
-/// envoie le SMS au tuteur dans 2 cas :
-///  - MANQUE vient d'être enregistré maintenant (rien n'a été fait) ;
-///  - l'utilisateur avait touché "Je ne prends pas" (MANQUE déjà enregistré).
-/// Si la dose est PRIS / RETARD : aucun SMS.
+// Appelee 30 minutes apres l'heure prevue. Enregistre MANQUE si besoin, puis
+// envoie le SMS au tuteur dans 2 cas :
+//  - MANQUE vient d'etre enregistre maintenant (rien n'a ete fait) ;
+//  - l'utilisateur avait touche "Je ne prends pas" (MANQUE deja enregistre).
+// Si la dose est PRIS / RETARD : aucun SMS.
 Future<void> _manquerEtPrevenir(
   int tid,
   DateTime prevue,
@@ -124,7 +124,7 @@ Future<void> _manquerEtPrevenir(
   );
 
   final prefs = await SharedPreferences.getInstance();
-  await prefs.reload(); // valeur écrite depuis un autre isolate
+  await prefs.reload(); // valeur ecrite depuis un autre isolate
   final cle = _cleBouton(tid, prevue);
   final boutonTouche = prefs.getBool(cle) ?? false;
   if (boutonTouche) await prefs.remove(cle);
@@ -178,7 +178,7 @@ Future<void> missedDoseCallback(int id) async {
       [tid],
     );
 
-    // Si le médicament a été supprimé, arrêter.
+    // Si le medicament a ete supprime, arreter.
     if (rows.isEmpty) return;
 
     final r = rows.first;
@@ -193,9 +193,9 @@ Future<void> missedDoseCallback(int id) async {
 
     final now = DateTime.now();
 
-    // L'alarme se déclenche 30 minutes APRÈS l'heure prévue. On remonte de
-    // 30 minutes pour retrouver le bon jour (ex. dose à 23:50, alarme à
-    // 00:20 : la dose concernée est celle d'hier).
+    // L'alarme se declenche 30 minutes APRES l'heure prevue. On remonte de
+    // 30 minutes pour retrouver le bon jour (ex. dose a 23:50, alarme a
+    // 00:20 : la dose concernee est celle d'hier).
     final base = now.subtract(const Duration(minutes: kDelaiMaxMinutes));
     final jourPrevu = DateTime(base.year, base.month, base.day);
 

@@ -1,6 +1,6 @@
 // lib/services/pdf_export_service.dart
 //
-// Génération du "Bilan d'Observance" PDF de MediTrack.
+// Generation du "Bilan d'Observance" PDF de MediTrack.
 //
 // pubspec.yaml :
 //   dependencies:
@@ -16,9 +16,7 @@ import 'package:printing/printing.dart';
 
 import '../data/database_helper.dart';
 
-// ---------------------------------------------------------------------------
-// Modèles d'entrée (indépendants de la base : mapper les models de data/ ici)
-// ---------------------------------------------------------------------------
+// Modeles d'entree (independants de la base : mapper les models de data/ ici)
 
 class PdfMedicament {
   final String id;
@@ -35,10 +33,10 @@ class PdfMedicament {
 class PdfPrise {
   final String medicamentId;
 
-  /// Heure prévue de la prise.
+  // Heure prevue de la prise.
   final DateTime heurePrevue;
 
-  /// Heure de validation par le patient, null si non validée.
+  // Heure de validation par le patient, null si non validee.
   final DateTime? heureValidation;
 
   const PdfPrise({
@@ -48,14 +46,12 @@ class PdfPrise {
   });
 }
 
-// ---------------------------------------------------------------------------
 // Statistiques
-// ---------------------------------------------------------------------------
 
 class StatistiquesObservance {
   final int prevues;
   final int aLHeure;
-  final int enRetard; // validées hors de la fenêtre de ±30 min
+  final int enRetard; // validees hors de la fenetre de ±30 min
   final int manquees;
 
   const StatistiquesObservance({
@@ -66,10 +62,10 @@ class StatistiquesObservance {
 
   int get validees => aLHeure + enRetard;
 
-  /// Prises validées / prises prévues * 100 (0.0 si aucune prise prévue).
+  // Prises validees / prises prevues * 100 (0.0 si aucune prise prevue).
   double get tauxObservance => prevues == 0 ? 0.0 : validees / prevues * 100;
 
-  /// Prises à ±30 min / prises validées * 100 (0.0 si aucune validée).
+  // Prises a ±30 min / prises validees * 100 (0.0 si aucune validee).
   double get tauxPonctualite => validees == 0 ? 0.0 : aLHeure / validees * 100;
 }
 
@@ -98,12 +94,10 @@ class BilanObservance {
   });
 }
 
-// ---------------------------------------------------------------------------
 // Service
-// ---------------------------------------------------------------------------
 
 class PdfExportService {
-  /// Tolérance de ponctualité (borne incluse).
+  // Tolerance de ponctualite (borne incluse).
   static const Duration tolerance = Duration(minutes: 30);
 
   static const PdfColor _primaire = PdfColor.fromInt(0xFF1565C0);
@@ -113,18 +107,18 @@ class PdfExportService {
   static const PdfColor _gris = PdfColor.fromInt(0xFF757575);
   static const PdfColor _grisClair = PdfColor.fromInt(0xFFF2F4F7);
 
-  /// Polices TTF optionnelles (recommandées pour les noms non latins).
+  // Polices TTF optionnelles (recommandees pour les noms non latins).
   final ByteData? policeNormale;
   final ByteData? policeGras;
 
   const PdfExportService({this.policeNormale, this.policeGras});
 
-  // ------------------------------ Calculs ----------------------------------
+  // -------------- Calculs ---------------------
 
-  /// Calcule le bilan. Les jours [dateDebut] et [dateFin] sont inclus.
-  ///
-  /// Une prise non validée dont la fenêtre de +30 min n'est pas encore
-  /// écoulée est "en attente" : elle n'est comptée ni prévue ni manquée.
+  // Calcule le bilan. Les jours [dateDebut] et [dateFin] sont inclus.
+
+  // Une prise non validee dont la fenetre de +30 min n'est pas encore
+  // ecoulee est "en attente" : elle n'est comptee ni prevue ni manque.
   BilanObservance calculerBilan({
     required String nomPatient,
     required DateTime dateDebut,
@@ -167,8 +161,7 @@ class PdfExportService {
     );
   }
 
-  /// Charge les données du patient depuis SQLite (DatabaseHelper) puis
-  /// calcule le bilan.
+  // Charge les donnees du patient depuis SQLite (DatabaseHelper) puis calcule le bilan.
   Future<BilanObservance> bilanDepuisBase({
     required int userId,
     required String nomPatient,
@@ -200,15 +193,15 @@ class PdfExportService {
     );
   }
 
-  /// Calcule le bilan à partir des lignes brutes des tables de MediTrack :
-  ///
-  /// - medicaments : id, nom, dosage, forme, date_debut, date_fin
-  /// - traitements : id, medicament_id, heure_prise ("HH:mm")
-  /// - prises_log  : traitement_id, date_heure, date_prevue, statut
-  ///
-  /// Chaque traitement correspond à UNE prise par jour à `heure_prise`.
-  /// Un jour sans ligne dans prises_log est compté "manqué" (une fois
-  /// l'heure + 30 min dépassée), entre date_debut et date_fin du médicament.
+  // Calcule le bilan a partir des lignes brutes des tables de MediTrack :
+
+  // - medicaments : id, nom, dosage, forme, date_debut, date_fin
+  // - traitements : id, medicament_id, heure_prise ("HH:mm")
+  // - prises_log  : traitement_id, date_heure, date_prevue, statut
+
+  // Chaque traitement correspond à UNE prise par jour a `heure_prise`.
+  // Un jour sans ligne dans prises_log est compte "manque" (une fois
+  // l'heure + 30 min dépassee), entre date_debut et date_fin du medicament.
   BilanObservance calculerBilanDepuisTables({
     required String nomPatient,
     required List<Map<String, Object?>> medicaments,
@@ -232,7 +225,7 @@ class PdfExportService {
     final joursAvecLog = <String>{};
     final premierJourLog = <String, DateTime>{};
 
-    // 1. Prises réellement enregistrées dans prises_log.
+    // 1. Prises reellement enregistrees dans prises_log.
     for (final log in priseLogs) {
       final idTrait = '${log['traitement_id']}';
       final trait = traitementParId[idTrait];
@@ -256,16 +249,16 @@ class PdfExportService {
       final prise = PdfPrise(
         medicamentId: '${trait['medicament_id']}',
         heurePrevue: prevue,
-        // PRIS / RETARD : validée à date_heure. MANQUE / en attente : null.
+        // PRIS / RETARD : validee a date_heure. MANQUE / en attente : null.
         heureValidation: validee ? (evenement ?? prevue) : null,
       );
 
       final cle = '$idTrait|${prevue.toIso8601String()}';
-      if (prises[cle]?.heureValidation != null) continue; // garder la validée
+      if (prises[cle]?.heureValidation != null) continue; // garder la validee
       prises[cle] = prise;
     }
 
-    // 2. Jours prévus par le traitement mais sans aucune ligne dans le log.
+    // 2. Jours prevus par le traitement mais sans aucune ligne dans le log.
     final absentes = <PdfPrise>[];
     for (final t in traitements) {
       final idTrait = '${t['id']}';
@@ -273,8 +266,8 @@ class PdfExportService {
       final heure = _lireHeure(t['heure_prise']);
       if (med == null || heure == null) continue;
 
-      // Sans date_debut, on part du premier jour enregistré : on ne compte
-      // pas comme "manqué" une période où le traitement n'existait pas.
+      // Sans date_debut, on part du premier jour enregistre : on ne compte
+      // pas comme "manque" une periode ou le traitement n'existait pas.
       final debutMed = _lireDate(med['date_debut']) ?? premierJourLog[idTrait];
       if (debutMed == null) continue;
 
@@ -306,7 +299,7 @@ class PdfExportService {
       }
     }
 
-    // Seuls les médicaments qui ont un traitement sont listés.
+    // Seuls les medicaments qui ont un traitement sont listes.
     final idsSuivis = {for (final t in traitements) '${t['medicament_id']}'};
 
     return calculerBilan(
@@ -327,7 +320,7 @@ class PdfExportService {
     );
   }
 
-  /// PRIS / RETARD (et variantes) = validée. MANQUE ou autre = non validée.
+  // PRIS / RETARD (et variantes) = validee. MANQUE ou autre = non validee.
   bool _estValidee(Object? statut) {
     final s = '${statut ?? ''}'
         .toUpperCase()
@@ -346,8 +339,8 @@ class PdfExportService {
 
   DateTime _jour(DateTime d) => DateTime(d.year, d.month, d.day);
 
-  /// Accepte ISO 8601 ("2026-12-13", "2026-12-13T08:00:00"), "dd/MM/yyyy",
-  /// des millisecondes epoch ou un DateTime. Retourne null si illisible.
+  // Accepte ISO 8601 ("2026-12-13", "2026-12-13T08:00:00"), "dd/MM/yyyy",
+  // des millisecondes epoch ou un DateTime. Retourne null si illisible.
   DateTime? _lireDate(Object? v) {
     if (v == null) return null;
     if (v is DateTime) return v;
@@ -369,7 +362,7 @@ class PdfExportService {
     );
   }
 
-  /// Lit une heure "HH:mm" (ou "HH:mm:ss"). Retourne null si illisible.
+  // Lit une heure "HH:mm" (ou "HH:mm:ss"). Retourne null si illisible.
   (int, int)? _lireHeure(Object? v) {
     if (v == null) return null;
     final m = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch('$v'.trim());
@@ -392,7 +385,7 @@ class PdfExportService {
     );
   }
 
-  /// "500 mg" + "comprimé" -> "500 mg - comprimé".
+  /// "500 mg" + "comprime" -> "500 mg - comprime".
   String _formatDosage(Object? dosage, Object? forme) {
     return [
       '${dosage ?? ''}'.trim(),
@@ -412,7 +405,7 @@ class PdfExportService {
       } else if (validation.difference(p.heurePrevue).abs() <= tolerance) {
         aLHeure++;
       } else {
-        // Hors fenêtre (en avance ou en retard) : classée "En retard".
+        // Hors fenetre (en avance ou en retard) : classee "En retard".
         enRetard++;
       }
     }
@@ -424,9 +417,9 @@ class PdfExportService {
     );
   }
 
-  // --------------------------- API publique --------------------------------
+  // ------------------- API publique ------------------
 
-  /// Génère les octets du PDF.
+  // Genere les octets du PDF.
   Future<Uint8List> genererPdf(BilanObservance bilan) async {
     final normale = policeNormale;
     final gras = policeGras;
@@ -475,7 +468,7 @@ class PdfExportService {
     return doc.save();
   }
 
-  /// Ouvre l'aperçu système (impression / enregistrement).
+  /// Ouvre l'aperçu systeme (impression / enregistrement).
   Future<void> apercu(BilanObservance bilan) async {
     final bytes = await genererPdf(bilan);
     await Printing.layoutPdf(
@@ -484,20 +477,20 @@ class PdfExportService {
     );
   }
 
-  /// Ouvre la feuille de partage (envoi au médecin).
+  // Ouvre la feuille de partage (envoi au medecin).
   Future<void> partager(BilanObservance bilan) async {
     final bytes = await genererPdf(bilan);
     await Printing.sharePdf(bytes: bytes, filename: _nomFichier(bilan));
   }
 
-  /// Texte encodé dans le QR Code.
+  // Texte encode dans le QR Code.
   String resumeTexte(BilanObservance bilan) =>
       'Patient: ${bilan.nomPatient} | '
       'Observance: ${_pourcent(bilan.global.tauxObservance)} | '
       'Ponctualité: ${_pourcent(bilan.global.tauxPonctualite)} | '
       'Période: ${_periode(bilan)}';
 
-  // ------------------------------ Widgets ----------------------------------
+  // --------------------- Widgets -------------
 
   pw.Widget _entete(BilanObservance bilan) {
     const blanc = pw.TextStyle(color: PdfColors.white, fontSize: 11);
@@ -612,7 +605,7 @@ class PdfExportService {
             ),
           ),
           pw.SizedBox(height: 4),
-          // Libellé en plus de la couleur : lisible en noir et blanc.
+          // Libelle en plus de la couleur : lisible en noir et blanc.
           pw.Text(
             niveau,
             style: pw.TextStyle(color: couleur, fontWeight: pw.FontWeight.bold),
@@ -677,7 +670,7 @@ class PdfExportService {
             _texte(l.medicament.dosage),
             '${l.stats.prevues}',
             '${l.stats.validees}',
-            // Pas de prise échue : "-" plutôt qu'un 0 % trompeur.
+            // Pas de prise echue : "-" plutot qu'un 0 % trompeur.
             l.stats.prevues == 0 ? '-' : _pourcent(l.stats.tauxObservance),
           ],
       ],
@@ -725,7 +718,7 @@ class PdfExportService {
     ),
   );
 
-  // ------------------------------ Outils -----------------------------------
+  // -------------- Outils ---------------
 
   PdfColor _couleur(double taux) {
     if (taux >= 80) return _vert;
@@ -733,12 +726,12 @@ class PdfExportService {
     return _rouge;
   }
 
-  /// Tronque à une décimale : 79,96 n'est jamais affiché "80.0%" en orange.
+  // Tronque a une decimale : 79,96 n'est jamais affiche "80.0%" en orange.
   String _pourcent(double v) =>
       '${((v * 10 + 1e-9).floor() / 10).toStringAsFixed(1)}%';
 
-  /// Les polices PDF par défaut ne couvrent que le latin : sans police TTF,
-  /// les caractères non pris en charge sont remplacés.
+  // Les polices PDF par defaut ne couvrent que le latin : sans police TTF,
+  // les caracteres non pris en charge sont remplaces.
   String _texte(String s) {
     if (policeNormale != null) return s;
     return s
