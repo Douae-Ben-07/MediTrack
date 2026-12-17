@@ -91,7 +91,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
     DoseWatcher.start();
 
-    // Actualiser la prochaine prise chaque minute.
     _nextDoseTimer = Timer.periodic(
       const Duration(minutes: 1),
       (_) => _rafraichirProchainePrise(),
@@ -444,7 +443,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
       if (rows.isEmpty) return null;
 
-      // Recuperer toutes les doses deja enregistrees.
       final logs = await db.rawQuery(
         '''
         SELECT
@@ -480,7 +478,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
         final rawHour = row['heure_prise']?.toString() ?? '';
 
-        // Verifier le format de l'heure.
         final match = RegExp(r'^\s*(\d{1,2}):(\d{2})\s*$').firstMatch(rawHour);
 
         if (match == null) continue;
@@ -492,28 +489,22 @@ class _HomeScreenState extends State<HomeScreen> {
           continue;
         }
 
-        // Date debut et date fin du traitement.
         final dateDebut = _parseDateFr(row['date_debut']?.toString());
 
         final dateFin = _parseDateFr(row['date_fin']?.toString());
 
-        // Date de creation du programme.
         final createdAt = DateTime.tryParse(row['cree_le']?.toString() ?? '');
 
-        // Si le traitement est termine, on le cache.
         if (dateFin != null && today.isAfter(dateFin)) {
           continue;
         }
 
-        // Commencer aujourd'hui ou a la date de debut.
         DateTime startDate = today;
 
         if (dateDebut != null && dateDebut.isAfter(startDate)) {
           startDate = dateDebut;
         }
 
-        // Ne pas calculer de dose avant la creation
-        // du programme.
         if (createdAt != null) {
           final createdDay = DateTime(
             createdAt.year,
@@ -526,11 +517,9 @@ class _HomeScreenState extends State<HomeScreen> {
           }
         }
 
-        // Chercher la premiere dose future non enregistree.
         for (int dayOffset = 0; dayOffset < 366; dayOffset++) {
           final day = startDate.add(Duration(days: dayOffset));
 
-          // La date de fin est incluse.
           if (dateFin != null && day.isAfter(dateFin)) {
             break;
           }
@@ -543,18 +532,14 @@ class _HomeScreenState extends State<HomeScreen> {
             minute,
           );
 
-          // Ignorer les doses deja passees.
           if (scheduled.isBefore(now)) {
             continue;
           }
 
-          // Ignorer les doses avant la creation du traitement.
           if (createdAt != null && scheduled.isBefore(createdAt)) {
             continue;
           }
 
-          // PRIS, RETARD ou MANQUE :
-          // si la dose est enregistree, on ne l'affiche pas.
           if (_doseAlreadyRecorded(logs, treatmentId, scheduled)) {
             continue;
           }
@@ -568,14 +553,12 @@ class _HomeScreenState extends State<HomeScreen> {
             'scheduled': scheduled,
           });
 
-          // Une seule prochaine dose par traitement.
           break;
         }
       }
 
       if (candidates.isEmpty) return null;
 
-      // Choisir la dose avec la date la plus proche.
       candidates.sort((a, b) {
         final dateA = a['scheduled'] as DateTime;
         final dateB = b['scheduled'] as DateTime;
@@ -835,15 +818,24 @@ class _HomeScreenState extends State<HomeScreen> {
         final String treatmentName = !aPrendre
             ? 'Aucun traitement'
             : (nextDose['treatment_name']?.toString().trim().isNotEmpty == true
-                  ? nextDose['treatment_name'].toString()
+                  ? nextDose['treatment_name'].toString().trim()
                   : 'Non défini');
 
+        // Nom du médicament uniquement.
         final String medicineName = !aPrendre
             ? 'Aucune prise à venir'
-            : [
-                nextDose['medication_name']?.toString() ?? '',
-                nextDose['dosage']?.toString() ?? '',
-              ].where((value) => value.trim().isNotEmpty).join(' ');
+            : (nextDose['medication_name']?.toString().trim() ?? '');
+
+        // Dosage séparé du nom du médicament.
+        final String dosage = aPrendre
+            ? (nextDose['dosage']?.toString().trim() ?? '')
+            : '';
+
+        // Afficher le nom et le dosage une seule fois.
+        final String medicineDisplay = [
+          medicineName,
+          dosage,
+        ].where((value) => value.isNotEmpty).join(' - ');
 
         final String doseTime = aPrendre
             ? nextDose['time'].toString()
@@ -878,6 +870,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
                     const SizedBox(height: 5),
 
+                    // Nom du traitement en vert foncé.
                     Text(
                       'Traitement : $treatmentName',
                       maxLines: 1,
@@ -885,20 +878,21 @@ class _HomeScreenState extends State<HomeScreen> {
                       style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
-                        color: textColor,
+                        color: Color(0xFF12634F),
                       ),
                     ),
 
                     const SizedBox(height: 3),
 
+                    // Nom du médicament + dosage en vert foncé.
                     Text(
-                      'Médicament : $medicineName',
+                      'Médicament : $medicineDisplay',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
-                        color: textColor,
+                        color: Color(0xFF12634F),
                       ),
                     ),
 
