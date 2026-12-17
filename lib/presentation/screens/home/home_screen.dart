@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 
@@ -75,18 +77,40 @@ class _HomeScreenState extends State<HomeScreen> {
 
   bool seniorMode = false;
 
+  late Future<Map<String, dynamic>?> _nextDoseFuture;
+  Timer? _nextDoseTimer;
+
   @override
   void initState() {
     super.initState();
+
+    _nextDoseFuture = _chargerProchainePrise();
+
     MedicamentStore.instance.load();
     PriseStore.instance.load();
+
     DoseWatcher.start();
+
+    // Actualiser la prochaine prise chaque minute.
+    _nextDoseTimer = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => _rafraichirProchainePrise(),
+    );
   }
 
   @override
   void dispose() {
+    _nextDoseTimer?.cancel();
     DoseWatcher.stop();
     super.dispose();
+  }
+
+  void _rafraichirProchainePrise() {
+    if (!mounted) return;
+
+    setState(() {
+      _nextDoseFuture = _chargerProchainePrise();
+    });
   }
 
   void _push(Widget page) {
@@ -103,6 +127,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (result != null) {
       await MedicamentStore.instance.load(force: true);
+      _rafraichirProchainePrise();
     }
   }
 
@@ -115,6 +140,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted || result == null) return;
 
     await MedicamentStore.instance.load(force: true);
+    _rafraichirProchainePrise();
 
     if (!mounted) return;
 
@@ -133,10 +159,8 @@ class _HomeScreenState extends State<HomeScreen> {
     for (final medication in medications) {
       final treatmentName = medication.nomTraitement.trim();
 
-      // Ignorer les médicaments sans traitement.
       if (treatmentName.isEmpty) continue;
 
-      // Regroupement sans tenir compte des majuscules/minuscules.
       final key = treatmentName.toLowerCase();
 
       displayNames.putIfAbsent(key, () => treatmentName);
@@ -172,15 +196,16 @@ class _HomeScreenState extends State<HomeScreen> {
     }).toList();
   }
 
-  // Supprimer un traitement complet : dans cette application, un traitement
-  // affiché dans la liste est un groupe de médicaments partageant le même nom.
-  // On supprime donc chaque médicament du groupe dans une seule transaction.
   Future<bool> _supprimerTraitement(TreatmentGroupViewData treatment) async {
     try {
-      // Garder la possibilité d'utiliser une fonction Data fournie par l'écran parent.
       if (widget.onDeleteTreatmentRequested != null) {
         final deleted = await widget.onDeleteTreatmentRequested!(treatment);
-        if (deleted) await MedicamentStore.instance.load(force: true);
+
+        if (deleted) {
+          await MedicamentStore.instance.load(force: true);
+          _rafraichirProchainePrise();
+        }
+
         return deleted;
       }
 
@@ -195,6 +220,7 @@ class _HomeScreenState extends State<HomeScreen> {
       }
 
       final db = await DatabaseHelper.instance.database;
+
       await db.transaction((txn) async {
         for (final id in ids) {
           final count = await txn.delete(
@@ -202,6 +228,7 @@ class _HomeScreenState extends State<HomeScreen> {
             where: 'id = ?',
             whereArgs: [id],
           );
+
           if (count != 1) {
             throw StateError('Impossible de supprimer le médicament $id.');
           }
@@ -209,6 +236,8 @@ class _HomeScreenState extends State<HomeScreen> {
       });
 
       await MedicamentStore.instance.load(force: true);
+      _rafraichirProchainePrise();
+
       return true;
     } catch (error) {
       debugPrint('Erreur suppression traitement: $error');
@@ -216,7 +245,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  // Supprimer un seul médicament depuis le détail d'un traitement.
   Future<bool> _supprimerMedicament(
     TreatmentGroupViewData treatment,
     MedicamentItem medication,
@@ -227,19 +255,28 @@ class _HomeScreenState extends State<HomeScreen> {
           treatment,
           medication,
         );
-        if (deleted) await MedicamentStore.instance.load(force: true);
+
+        if (deleted) {
+          await MedicamentStore.instance.load(force: true);
+          _rafraichirProchainePrise();
+        }
+
         return deleted;
       }
 
       final id = medication.id;
+
       if (id == null) {
         throw StateError('Identifiant du médicament introuvable.');
       }
 
       final count = await DatabaseHelper.instance.deleteMedicament(id);
+
       if (count != 1) return false;
 
       await MedicamentStore.instance.load(force: true);
+      _rafraichirProchainePrise();
+
       return true;
     } catch (error) {
       debugPrint('Erreur suppression médicament: $error');
@@ -253,6 +290,7 @@ class _HomeScreenState extends State<HomeScreen> {
     Map<String, String> updatedData,
   ) async {
     final id = medication.id;
+
     if (id == null) return false;
 
     try {
@@ -263,6 +301,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
       if (saved) {
         await MedicamentStore.instance.load(force: true);
+        _rafraichirProchainePrise();
       }
 
       return saved;
@@ -274,6 +313,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _ouvrirTraitements() async {
     await MedicamentStore.instance.load(force: true);
+    _rafraichirProchainePrise();
 
     if (!mounted) return;
 
@@ -285,13 +325,9 @@ class _HomeScreenState extends State<HomeScreen> {
     _push(
       TreatmentsListScreen(
         treatments: treatments,
-
         onAddTreatment: _ajouterMedicamentDepuisTraitements,
-
         onDeleteRequested: _supprimerTraitement,
-
         onDeleteMedicationRequested: _supprimerMedicament,
-
         onUpdateMedicationRequested: updateCallback,
       ),
     );
@@ -313,6 +349,251 @@ class _HomeScreenState extends State<HomeScreen> {
 
     _push(const NotificationsScreen());
   }
+
+  // =========================================================
+  // PROCHAINE PRISE : FONCTIONS DE VERIFICATION
+  // =========================================================
+
+  DateTime? _parseDateFr(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return null;
+    }
+
+    try {
+      final parts = value.trim().split('/');
+
+      if (parts.length != 3) return null;
+
+      final day = int.parse(parts[0]);
+      final month = int.parse(parts[1]);
+      final year = int.parse(parts[2]);
+
+      final date = DateTime(year, month, day);
+
+      if (date.day != day || date.month != month || date.year != year) {
+        return null;
+      }
+
+      return DateTime(year, month, day);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  bool _doseAlreadyRecorded(
+    List<Map<String, dynamic>> logs,
+    int treatmentId,
+    DateTime scheduled,
+  ) {
+    for (final log in logs) {
+      final logTreatmentId = (log['traitement_id'] as num?)?.toInt();
+
+      if (logTreatmentId != treatmentId) {
+        continue;
+      }
+
+      final rawDate = log['date_prevue'];
+
+      if (rawDate == null) continue;
+
+      final recordedDate = DateTime.tryParse(rawDate.toString());
+
+      if (recordedDate == null) continue;
+
+      if (recordedDate.year == scheduled.year &&
+          recordedDate.month == scheduled.month &&
+          recordedDate.day == scheduled.day &&
+          recordedDate.hour == scheduled.hour &&
+          recordedDate.minute == scheduled.minute) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  // =========================================================
+  // RECHERCHER LA PROCHAINE DOSE NON ENREGISTREE
+  // =========================================================
+
+  Future<Map<String, dynamic>?> _chargerProchainePrise() async {
+    try {
+      final db = await DatabaseHelper.instance.database;
+
+      final userId = await MedicamentStore.instance.resolveActiveUserId(db);
+
+      final rows = await db.rawQuery(
+        '''
+        SELECT
+          t.id AS traitement_id,
+          t.heure_prise,
+          t.cree_le,
+          m.id AS medicament_id,
+          m.nom AS medicament_nom,
+          m.dosage,
+          m.nom_traitement,
+          m.date_debut,
+          m.date_fin
+        FROM traitements t
+        INNER JOIN medicaments m
+          ON m.id = t.medicament_id
+        WHERE m.user_id = ?
+        ''',
+        [userId],
+      );
+
+      if (rows.isEmpty) return null;
+
+      // Recuperer toutes les doses deja enregistrees.
+      final logs = await db.rawQuery(
+        '''
+        SELECT
+          p.traitement_id,
+          p.date_prevue
+        FROM prises_log p
+        INNER JOIN traitements t
+          ON t.id = p.traitement_id
+        INNER JOIN medicaments m
+          ON m.id = t.medicament_id
+        WHERE m.user_id = ?
+          AND p.date_prevue IS NOT NULL
+        ''',
+        [userId],
+      );
+
+      final now = DateTime.now();
+
+      final today = DateTime(now.year, now.month, now.day);
+
+      final candidates = <Map<String, dynamic>>[];
+
+      for (final row in rows) {
+        final treatmentId = (row['traitement_id'] as num?)?.toInt();
+
+        if (treatmentId == null) continue;
+
+        final medicationName = row['medicament_nom']?.toString() ?? '';
+
+        final dosage = row['dosage']?.toString() ?? '';
+
+        final treatmentName = row['nom_traitement']?.toString() ?? '';
+
+        final rawHour = row['heure_prise']?.toString() ?? '';
+
+        // Verifier le format de l'heure.
+        final match = RegExp(r'^\s*(\d{1,2}):(\d{2})\s*$').firstMatch(rawHour);
+
+        if (match == null) continue;
+
+        final hour = int.parse(match.group(1)!);
+        final minute = int.parse(match.group(2)!);
+
+        if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+          continue;
+        }
+
+        // Date debut et date fin du traitement.
+        final dateDebut = _parseDateFr(row['date_debut']?.toString());
+
+        final dateFin = _parseDateFr(row['date_fin']?.toString());
+
+        // Date de creation du programme.
+        final createdAt = DateTime.tryParse(row['cree_le']?.toString() ?? '');
+
+        // Si le traitement est termine, on le cache.
+        if (dateFin != null && today.isAfter(dateFin)) {
+          continue;
+        }
+
+        // Commencer aujourd'hui ou a la date de debut.
+        DateTime startDate = today;
+
+        if (dateDebut != null && dateDebut.isAfter(startDate)) {
+          startDate = dateDebut;
+        }
+
+        // Ne pas calculer de dose avant la creation
+        // du programme.
+        if (createdAt != null) {
+          final createdDay = DateTime(
+            createdAt.year,
+            createdAt.month,
+            createdAt.day,
+          );
+
+          if (createdDay.isAfter(startDate)) {
+            startDate = createdDay;
+          }
+        }
+
+        // Chercher la premiere dose future non enregistree.
+        for (int dayOffset = 0; dayOffset < 366; dayOffset++) {
+          final day = startDate.add(Duration(days: dayOffset));
+
+          // La date de fin est incluse.
+          if (dateFin != null && day.isAfter(dateFin)) {
+            break;
+          }
+
+          final scheduled = DateTime(
+            day.year,
+            day.month,
+            day.day,
+            hour,
+            minute,
+          );
+
+          // Ignorer les doses deja passees.
+          if (scheduled.isBefore(now)) {
+            continue;
+          }
+
+          // Ignorer les doses avant la creation du traitement.
+          if (createdAt != null && scheduled.isBefore(createdAt)) {
+            continue;
+          }
+
+          // PRIS, RETARD ou MANQUE :
+          // si la dose est enregistree, on ne l'affiche pas.
+          if (_doseAlreadyRecorded(logs, treatmentId, scheduled)) {
+            continue;
+          }
+
+          candidates.add({
+            'traitement_id': treatmentId,
+            'medication_name': medicationName,
+            'dosage': dosage,
+            'treatment_name': treatmentName,
+            'time': rawHour.trim(),
+            'scheduled': scheduled,
+          });
+
+          // Une seule prochaine dose par traitement.
+          break;
+        }
+      }
+
+      if (candidates.isEmpty) return null;
+
+      // Choisir la dose avec la date la plus proche.
+      candidates.sort((a, b) {
+        final dateA = a['scheduled'] as DateTime;
+        final dateB = b['scheduled'] as DateTime;
+
+        return dateA.compareTo(dateB);
+      });
+
+      return candidates.first;
+    } catch (e, stackTrace) {
+      debugPrint('Erreur prochaine prise: $e');
+      debugPrintStack(stackTrace: stackTrace);
+      return null;
+    }
+  }
+
+  // =========================================================
+  // INTERFACE PRINCIPALE
+  // =========================================================
 
   @override
   Widget build(BuildContext context) {
@@ -336,7 +617,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _header(),
+
                     const SizedBox(height: 8),
+
                     Text(
                       'home_greeting'.tr(args: [widget.userName]),
                       style: const TextStyle(
@@ -345,6 +628,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         color: green,
                       ),
                     ),
+
                     Text(
                       'home_health_message'.tr(),
                       style: const TextStyle(
@@ -353,11 +637,17 @@ class _HomeScreenState extends State<HomeScreen> {
                         color: grey,
                       ),
                     ),
+
                     const SizedBox(height: 18),
+
                     _prochainePriseCard(),
+
                     const SizedBox(height: 10),
+
                     _ajouterButton(),
+
                     const SizedBox(height: 16),
+
                     Row(
                       children: [
                         const Icon(Icons.dashboard, color: green, size: 20),
@@ -372,7 +662,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ],
                     ),
+
                     const SizedBox(height: 10),
+
                     Row(
                       children: [
                         Expanded(
@@ -394,7 +686,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ],
                     ),
+
                     const SizedBox(height: 10),
+
                     Row(
                       children: [
                         Expanded(
@@ -402,7 +696,9 @@ class _HomeScreenState extends State<HomeScreen> {
                             Icons.qr_code_scanner,
                             'home_qr_code'.tr(),
                             'home_scan_medicine'.tr(),
-                            onTap: () => _push(const ScannerScreen()),
+                            onTap: () {
+                              _push(const ScannerScreen());
+                            },
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -416,7 +712,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ],
                     ),
+
                     const SizedBox(height: 10),
+
                     Row(
                       children: [
                         Expanded(
@@ -434,7 +732,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         Expanded(child: _seniorCard()),
                       ],
                     ),
+
                     const SizedBox(height: 18),
+
                     _rapportSuivi(),
                   ],
                 ),
@@ -446,6 +746,10 @@ class _HomeScreenState extends State<HomeScreen> {
       },
     );
   }
+
+  // =========================================================
+  // HEADER
+  // =========================================================
 
   Widget _header() {
     return Row(
@@ -464,7 +768,9 @@ class _HomeScreenState extends State<HomeScreen> {
             child: const Icon(Icons.medication, color: Colors.white, size: 22),
           ),
         ),
+
         const SizedBox(width: 8),
+
         const Text(
           'MediTrack',
           style: TextStyle(
@@ -473,7 +779,9 @@ class _HomeScreenState extends State<HomeScreen> {
             color: green,
           ),
         ),
+
         const Spacer(),
+
         ListenableBuilder(
           listenable: NotificationInboxStore.instance,
           builder: (context, _) {
@@ -500,43 +808,61 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  // =========================================================
+  // PROCHAINE PRISE
+  // =========================================================
+
   Widget _prochainePriseCard() {
-    return AnimatedBuilder(
-      animation: MedicamentStore.instance,
-      builder: (context, _) {
-        final items = MedicamentStore.instance.items;
-        final MedicamentItem? first = items.isEmpty ? null : items.first;
+    return FutureBuilder<Map<String, dynamic>?>(
+      future: _nextDoseFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: const Center(child: CircularProgressIndicator(color: green)),
+          );
+        }
 
-        final String nom = first == null
-            ? 'home_no_medicine'.tr()
-            : (first.dosage.isEmpty
-                  ? first.nom
-                  : '${first.nom} ${first.dosage}');
+        final nextDose = snapshot.data;
 
-        final String detail = first == null
-            ? 'home_add_first_treatment'.tr()
-            : (first.prochainePrise == null
-                  ? 'home_no_scheduled_dose'.tr()
-                  : 'home_today_dose'.tr(
-                      args: [first.prochainePrise.toString()],
-                    ));
+        final bool aPrendre = nextDose != null;
 
-        final bool aPrendre = first?.prochainePrise != null;
+        final String treatmentName = !aPrendre
+            ? 'Aucun traitement'
+            : (nextDose['treatment_name']?.toString().trim().isNotEmpty == true
+                  ? nextDose['treatment_name'].toString()
+                  : 'Non défini');
+
+        final String medicineName = !aPrendre
+            ? 'Aucune prise à venir'
+            : [
+                nextDose['medication_name']?.toString() ?? '',
+                nextDose['dosage']?.toString() ?? '',
+              ].where((value) => value.trim().isNotEmpty).join(' ');
+
+        final String doseTime = aPrendre
+            ? nextDose['time'].toString()
+            : '--:--';
 
         return Container(
-          padding: const EdgeInsets.all(16),
+          width: double.infinity,
+          padding: const EdgeInsets.all(13),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(13),
           ),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              const Padding(
-                padding: EdgeInsets.only(top: 2),
-                child: Icon(Icons.medication_outlined, color: green, size: 27),
-              ),
-              const SizedBox(width: 8),
+              const Icon(Icons.medication_outlined, color: green, size: 27),
+
+              const SizedBox(width: 9),
+
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -549,28 +875,53 @@ class _HomeScreenState extends State<HomeScreen> {
                         color: textColor,
                       ),
                     ),
+
+                    const SizedBox(height: 5),
+
                     Text(
-                      nom,
+                      'Traitement : $treatmentName',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 12,
+                        fontSize: 11,
                         fontWeight: FontWeight.bold,
                         color: textColor,
                       ),
                     ),
-                    const SizedBox(height: 5),
+
+                    const SizedBox(height: 3),
+
                     Text(
-                      detail,
-                      style: const TextStyle(fontSize: 11, color: Colors.grey),
+                      'Médicament : $medicineName',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: textColor,
+                      ),
+                    ),
+
+                    const SizedBox(height: 4),
+
+                    Row(
+                      children: [
+                        const Icon(Icons.access_time, size: 13, color: grey),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Heure : $doseTime',
+                          style: const TextStyle(fontSize: 11, color: grey),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
+
               if (aPrendre)
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
+                    horizontal: 9,
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
@@ -579,7 +930,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   child: Text(
                     'home_to_take'.tr(),
-                    style: const TextStyle(color: green, fontSize: 10),
+                    style: const TextStyle(
+                      color: green,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
             ],
@@ -588,6 +943,10 @@ class _HomeScreenState extends State<HomeScreen> {
       },
     );
   }
+
+  // =========================================================
+  // AJOUTER MEDICAMENT
+  // =========================================================
 
   Widget _ajouterButton() {
     return Material(
@@ -605,6 +964,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 size: 16,
                 color: Colors.white,
               ),
+
               Expanded(
                 child: Column(
                   children: [
@@ -629,6 +989,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
+
               const Icon(
                 Icons.add_circle_outline,
                 size: 24,
@@ -641,11 +1002,16 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  // =========================================================
+  // RAPPORT DE SUIVI
+  // =========================================================
+
   Widget _rapportSuivi() {
     return ListenableBuilder(
       listenable: PriseStore.instance,
       builder: (context, _) {
         final store = PriseStore.instance;
+
         final int taux = store.tauxObservance.clamp(0, 100);
 
         return Container(
@@ -666,7 +1032,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   color: textColor,
                 ),
               ),
+
               const SizedBox(height: 8),
+
               Row(
                 children: [
                   Container(
@@ -686,7 +1054,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       size: 30,
                     ),
                   ),
+
                   const SizedBox(width: 12),
+
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -699,6 +1069,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             fontWeight: FontWeight.bold,
                           ),
                         ),
+
                         Text(
                           'home_effective_dose_rate'.tr(),
                           style: const TextStyle(
@@ -706,7 +1077,9 @@ class _HomeScreenState extends State<HomeScreen> {
                             color: textColor,
                           ),
                         ),
+
                         const SizedBox(height: 7),
+
                         ClipRRect(
                           borderRadius: BorderRadius.circular(10),
                           child: LinearProgressIndicator(
@@ -718,7 +1091,9 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                         ),
+
                         const SizedBox(height: 4),
+
                         Text(
                           'home_doses_count'.tr(
                             args: [
@@ -744,6 +1119,10 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  // =========================================================
+  // BOTTOM NAVIGATION
+  // =========================================================
+
   Widget _bottomNav({required bool modeSenior}) {
     return Container(
       margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
@@ -761,18 +1140,21 @@ class _HomeScreenState extends State<HomeScreen> {
             index: 0,
             currentIndex: 0,
           ),
+
           _navItem(
             icon: Icons.medication_outlined,
             label: 'treatments_title'.tr(),
             index: 1,
             currentIndex: 0,
           ),
+
           _navItem(
             icon: Icons.calendar_month_outlined,
             label: 'history'.tr(),
             index: 2,
             currentIndex: 0,
           ),
+
           _navItem(
             icon: Icons.person_outline,
             label: 'profile'.tr(),
@@ -803,10 +1185,12 @@ class _HomeScreenState extends State<HomeScreen> {
             case 1:
               _ouvrirTraitements();
               break;
+
             case 2:
               Navigator.of(context)
                   .push(MaterialPageRoute(builder: (_) => HistoriqueScreen()));
               break;
+
             case 3:
               Navigator.of(
                 context,
@@ -825,7 +1209,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   ? const Color(0xFF1F7A52)
                   : const Color(0xFF8C9691),
             ),
+
             const SizedBox(height: 1),
+
             Text(
               label,
               maxLines: 1,
@@ -838,7 +1224,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
               ),
             ),
+
             const SizedBox(height: 2),
+
             Container(
               width: 20,
               height: 2,
@@ -852,6 +1240,10 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  // =========================================================
+  // FEATURE CARDS
+  // =========================================================
 
   Widget _featureCard(
     IconData icon,
@@ -873,7 +1265,9 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Row(
               children: [
                 Icon(icon, color: iconColor, size: 22),
+
                 const SizedBox(width: 6),
+
                 Expanded(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -890,7 +1284,9 @@ class _HomeScreenState extends State<HomeScreen> {
                           color: textColor,
                         ),
                       ),
+
                       const SizedBox(height: 4),
+
                       Text(
                         subtitle,
                         maxLines: 2,
@@ -904,6 +1300,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                 ),
+
                 const Icon(Icons.chevron_right, color: darkGreen, size: 20),
               ],
             ),
@@ -912,6 +1309,10 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  // =========================================================
+  // MODE SENIOR
+  // =========================================================
 
   Widget _seniorCard() {
     return Container(
@@ -924,7 +1325,9 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Row(
         children: [
           const Icon(Icons.accessibility_new, color: green, size: 24),
+
           const SizedBox(width: 8),
+
           Expanded(
             child: Text(
               'senior_mode'.tr(),
@@ -935,6 +1338,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
+
           Transform.scale(
             scale: 0.75,
             child: Switch(
@@ -946,6 +1350,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 });
 
                 SeniorModeController.activer(value);
+
                 widget.onSeniorChanged?.call(value);
               },
             ),
