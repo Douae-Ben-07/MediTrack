@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:telephony_sms/telephony_sms.dart';
 import 'package:meditrack/data/database_helper.dart';
+import 'package:meditrack/services/tts_service.dart';
 
 const int kDelaiMaxMinutes = 30;
 const int _alarmBase = 500000;
@@ -22,6 +23,41 @@ DateTime? _parseDate(String? s) {
   if (j == null || m == null || a == null) return null;
 
   return DateTime(a, m, j);
+}
+
+Future<String> _langueApplication() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final saved = prefs.getString('app_language') ??
+        prefs.getString('locale') ??
+        TtsService.instance.currentLanguage;
+    return saved.toLowerCase();
+  } catch (_) {
+    return TtsService.instance.currentLanguage.toLowerCase();
+  }
+}
+
+String _construireSmsTuteur({
+  required String lang,
+  required String patient,
+  required String medicament,
+  required String traitement,
+  required String heure,
+}) {
+  if (lang.startsWith('en')) {
+    return 'MediTrack Alert: $patient did not take their medication '
+        '$medicament (Treatment: $traitement) scheduled at $heure. '
+        'Please contact them.';
+  }
+  if (lang.startsWith('ar')) {
+    return 'تنبيه MediTrack: لم يتناول $patient دواءه '
+        '$medicament (العلاج: $traitement) المبرمج على الساعة $heure. '
+        'يرجى التواصل معه.';
+  }
+  return "Alerte MediTrack : $patient n'a pas pris son médicament "
+      "$medicament (Traitement : $traitement) prévu à $heure. "
+      "Merci de le/la contacter.";
 }
 
 class MissedDoseAlarm {
@@ -84,7 +120,6 @@ class MissedDoseAlarm {
       final mm = parts.length == 2 ? int.tryParse(parts[1]) : null;
       if (hh == null || mm == null) return;
 
-      // Dose concernee = la plus recente heure prevue deja passee.
       final now = DateTime.now();
       var prevue = DateTime(now.year, now.month, now.day, hh, mm);
       if (prevue.isAfter(now)) prevue = prevue.subtract(const Duration(days: 1));
@@ -95,7 +130,6 @@ class MissedDoseAlarm {
         datePrevue: prevue,
       );
 
-      // Memoriser que le bouton a ete touche : le SMS partira a +30 min.
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_cleBouton(tid, prevue), true);
     } catch (e) {
@@ -107,11 +141,6 @@ class MissedDoseAlarm {
 String _cleBouton(int tid, DateTime prevue) =>
     'pas_pris_${tid}_${prevue.year}${prevue.month}${prevue.day}';
 
-// Appelee 30 minutes apres l'heure prevue. Enregistre MANQUE si besoin, puis
-// envoie le SMS au tuteur dans 2 cas :
-//  - MANQUE vient d'etre enregistre maintenant (rien n'a ete fait) ;
-//  - l'utilisateur avait touche "Je ne prends pas" (MANQUE deja enregistre).
-// Si la dose est PRIS / RETARD : aucun SMS.
 Future<void> _manquerEtPrevenir(
   int tid,
   DateTime prevue,
@@ -124,7 +153,7 @@ Future<void> _manquerEtPrevenir(
   );
 
   final prefs = await SharedPreferences.getInstance();
-  await prefs.reload(); // valeur ecrite depuis un autre isolate
+  await prefs.reload();
   final cle = _cleBouton(tid, prevue);
   final boutonTouche = prefs.getBool(cle) ?? false;
   if (boutonTouche) await prefs.remove(cle);
@@ -134,17 +163,26 @@ Future<void> _manquerEtPrevenir(
   final contact = '${r['contact_urgence'] ?? ''}'.trim();
   if (contact.isEmpty) return;
 
-  final patient = '${r['nom_complet'] ?? 'Le patient'}';
+  final lang = await _langueApplication();
+  final patient = '${r['nom_complet'] ?? (lang.startsWith('en') ? 'The patient' : 'Le patient')}';
   final nom = '${r['nom'] ?? ''}';
   final dosage = '${r['dosage'] ?? ''}';
+  final frequence = '${r['frequence'] ?? ''}'.trim();
+  final traitement = frequence.isNotEmpty ? '$dosage - $frequence' : dosage;
   final heure = '${r['heure_prise'] ?? ''}';
+
+  final smsText = _construireSmsTuteur(
+    lang: lang,
+    patient: patient,
+    medicament: nom,
+    traitement: traitement,
+    heure: heure,
+  );
 
   try {
     await TelephonySMS().sendSMS(
       phone: contact,
-      message:
-          'MediTrack : $patient n a pas pris $nom ($dosage) '
-          'prevu a $heure. Merci de le/la contacter.',
+      message: smsText,
     );
   } catch (e) {
     debugPrint('Erreur envoi SMS: $e');
@@ -164,6 +202,7 @@ Future<void> missedDoseCallback(int id) async {
       '''
       SELECT
         t.heure_prise,
+        t.frequence,
         m.nom,
         m.dosage,
         m.contact_urgence,
@@ -178,7 +217,6 @@ Future<void> missedDoseCallback(int id) async {
       [tid],
     );
 
-    // Si le medicament a ete supprime, arreter.
     if (rows.isEmpty) return;
 
     final r = rows.first;
@@ -193,9 +231,6 @@ Future<void> missedDoseCallback(int id) async {
 
     final now = DateTime.now();
 
-    // L'alarme se declenche 30 minutes APRES l'heure prevue. On remonte de
-    // 30 minutes pour retrouver le bon jour (ex. dose a 23:50, alarme a
-    // 00:20 : la dose concernee est celle d'hier).
     final base = now.subtract(const Duration(minutes: kDelaiMaxMinutes));
     final jourPrevu = DateTime(base.year, base.month, base.day);
 
@@ -216,7 +251,6 @@ Future<void> missedDoseCallback(int id) async {
 
     if (actif) await _manquerEtPrevenir(tid, prevue, r);
 
-    // Reprogrammer pour demain tant que le traitement est actif.
     if (fin == null || jourPrevu.isBefore(fin)) {
       await MissedDoseAlarm.schedule(
         traitementId: tid,

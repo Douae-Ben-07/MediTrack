@@ -1,14 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class TtsService {
   TtsService._internal();
 
-  // Instance unique. Tous les appels (TtsService() ou TtsService.instance)
-  // utilisent le meme objet, donc la meme langue.
   static final TtsService instance = TtsService._internal();
 
-  // Garde la compatibilite avec les fichiers qui appellent TtsService().
   factory TtsService() => instance;
 
   final FlutterTts flutterTts = FlutterTts();
@@ -17,8 +15,6 @@ class TtsService {
   bool isSpeaking = false;
   String currentLanguage = 'fr-FR';
 
-  // Convertit le code de langue de l'application ('fr', 'en', 'ar')
-  // en code TTS ('fr-FR', 'en-US', 'ar-SA').
   static String codeTts(String langue) {
     switch (langue) {
       case 'ar':
@@ -34,6 +30,14 @@ class TtsService {
     if (isInitialized) {
       return;
     }
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString('app_language');
+      if (saved != null && saved.isNotEmpty) {
+        currentLanguage = saved.contains('-') ? saved : codeTts(saved);
+      }
+    } catch (_) {}
 
     await flutterTts.awaitSpeakCompletion(true);
     await flutterTts.setLanguage(currentLanguage);
@@ -61,7 +65,6 @@ class TtsService {
     isInitialized = true;
   }
 
-  /// Accepte 'fr' / 'en' / 'ar' ou directement 'fr-FR' / 'en-US' / 'ar-SA'.
   Future<void> changeLanguage(String languageCode) async {
     if (!isInitialized) {
       await init();
@@ -73,6 +76,11 @@ class TtsService {
 
     currentLanguage = code;
     await flutterTts.setLanguage(code);
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('app_language', code);
+    } catch (_) {}
   }
 
   Future<void> speak(String text) async {

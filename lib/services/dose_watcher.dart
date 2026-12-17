@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:telephony_sms/telephony_sms.dart';
 import 'package:meditrack/data/database_helper.dart';
+import 'package:meditrack/services/tts_service.dart';
 import 'package:meditrack/presentation/screens/auth/register_screen.dart'
     show AuthStore;
 import 'package:meditrack/presentation/screens/medicaments/add_medicament_screen.dart'
@@ -40,6 +42,41 @@ class DoseWatcher {
   static bool _memeJour(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
+  static Future<String> _langueApplication() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      final saved = prefs.getString('app_language') ??
+          prefs.getString('locale') ??
+          TtsService.instance.currentLanguage;
+      return saved.toLowerCase();
+    } catch (_) {
+      return TtsService.instance.currentLanguage.toLowerCase();
+    }
+  }
+
+  static String _construireSmsTuteur({
+    required String lang,
+    required String patient,
+    required String medicament,
+    required String traitement,
+    required String heure,
+  }) {
+    if (lang.startsWith('en')) {
+      return 'MediTrack Alert: $patient did not take their medication '
+          '$medicament (Treatment: $traitement) scheduled at $heure. '
+          'Please contact them.';
+    }
+    if (lang.startsWith('ar')) {
+      return 'تنبيه MediTrack: لم يتناول $patient دواءه '
+          '$medicament (العلاج: $traitement) المبرمج على الساعة $heure. '
+          'يرجى التواصل معه.';
+    }
+    return "Alerte MediTrack : $patient n'a pas pris son médicament "
+        "$medicament (Traitement : $traitement) prévu à $heure. "
+        "Merci de le/la contacter.";
+  }
+
   static Future<void> check() async {
     if (_running) return;
     _running = true;
@@ -48,7 +85,9 @@ class DoseWatcher {
       final userId = await MedicamentStore.instance.resolveActiveUserId(db);
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
-      final patient = AuthStore.instance.currentUser?.nom ?? 'Le patient';
+      final lang = await _langueApplication();
+      final patient = AuthStore.instance.currentUser?.nom ??
+          (lang.startsWith('en') ? 'The patient' : 'Le patient');
 
       final meds = await DatabaseHelper.instance.getMedicamentsByUser(userId);
 
@@ -69,6 +108,10 @@ class DoseWatcher {
         for (final t in traitements) {
           final tid = t['id'] as int;
           final heure = '${t['heure_prise'] ?? ''}';
+          final frequence = '${t['frequence'] ?? ''}'.trim();
+          final traitement =
+              frequence.isNotEmpty ? '$dosage - $frequence' : dosage;
+
           final parts = heure.split(':');
           if (parts.length != 2) continue;
           final hh = int.tryParse(parts[0]);
@@ -92,7 +135,9 @@ class DoseWatcher {
             if (_rappelsVus.add(cle)) {
               NotificationInboxStore.instance.add(
                 type: NotificationType.rappel,
-                title: 'Heure de la prise',
+                title: lang.startsWith('en')
+                    ? 'Time for medication'
+                    : 'Heure de la prise',
                 message: '$nom ($dosage) — $heure',
                 time: heure,
               );
@@ -100,7 +145,6 @@ class DoseWatcher {
             continue;
           }
 
-          // Dose manquee : on la note d'abord (evite les SMS en double).
           await DatabaseHelper.instance.insertPriseLog(
             tid,
             'MANQUE',
@@ -110,17 +154,22 @@ class DoseWatcher {
 
           NotificationInboxStore.instance.add(
             type: NotificationType.priseOubliee,
-            title: 'Prise oubliée',
-            message: "$nom ($dosage) prévue à $heure n'a pas été prise.",
+            title: lang.startsWith('en') ? 'Missed dose' : 'Prise oubliée',
+            message: lang.startsWith('en')
+                ? '$nom ($dosage) scheduled at $heure was not taken.'
+                : "$nom ($dosage) prévue à $heure n'a pas été prise.",
             time: heure,
           );
 
           if (contact.isNotEmpty) {
-            await _envoyerSms(
-              contact,
-              "MediTrack : $patient n'a pas pris $nom ($dosage) "
-              "prévu à $heure. Merci de le/la contacter.",
+            final smsText = _construireSmsTuteur(
+              lang: lang,
+              patient: patient,
+              medicament: nom,
+              traitement: traitement,
+              heure: heure,
             );
+            await _envoyerSms(contact, smsText);
           }
         }
       }
@@ -132,16 +181,16 @@ class DoseWatcher {
   }
 
   static Future<void> _envoyerSms(String phone, String message) async {
-  try {
-    final sms = TelephonySMS();
-    final granted = await sms.requestPermission();
-    if (!granted) {
-      debugPrint('Permission SMS refusée');
-      return;
+    try {
+      final sms = TelephonySMS();
+      final granted = await sms.requestPermission();
+      if (!granted) {
+        debugPrint('Permission SMS refusée');
+        return;
+      }
+      await sms.sendSMS(phone: phone, message: message);
+    } catch (e) {
+      debugPrint('Erreur envoi SMS: $e');
     }
-    await sms.sendSMS(phone: phone, message: message);
-  } catch (e) {
-    debugPrint('Erreur envoi SMS: $e');
   }
-}
 }
