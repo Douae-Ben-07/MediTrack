@@ -681,14 +681,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             Icons.qr_code_scanner,
                             'home_qr_code'.tr(),
                             'home_scan_medicine'.tr(),
-
-                            //onTap: () => _push(const ScannerCameraPage()),
                             onTap: () async {
                               final navigator = Navigator.of(context);
                               final rawResult = await navigator.push(
-                                MaterialPageRoute(
-                                  builder: (_) => const ScannerCameraPage(),
-                                ),
+                                MaterialPageRoute(builder: (_) => const ScannerCameraPage()),
                               );
 
                               if (!mounted || rawResult is! Map) return;
@@ -697,15 +693,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                 MaterialPageRoute(
                                   builder: (_) => AddMedicamentScreen(
                                     initialNom: rawResult['nom']?.toString(),
-                                    initialDosage: rawResult['dosage']
-                                        ?.toString(),
+                                    initialDosage: rawResult['dosage']?.toString(),
                                   ),
                                 ),
                               );
-
-                            onTap: () {
-                              _push(const ScannerScreen());
-
                             },
                           ),
                         ),
