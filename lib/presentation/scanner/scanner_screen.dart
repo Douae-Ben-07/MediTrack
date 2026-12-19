@@ -1,6 +1,9 @@
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:permission_handler/permission_handler.dart';
 
+import '../../services/ocr_service.dart';
 import '../widgets/custom_button.dart' show SeniorModeController;
 
 class ScannerScreen extends StatefulWidget {
@@ -11,10 +14,7 @@ class ScannerScreen extends StatefulWidget {
     this.initialDosage = '',
   });
 
-  // Camera Preview fourni par Membre 4
   final Widget? cameraPreview;
-
-  // Informations reçues depuis le service OCR
   final String initialNom;
   final String initialDosage;
 
@@ -22,38 +22,157 @@ class ScannerScreen extends StatefulWidget {
   State<ScannerScreen> createState() => _ScannerScreenState();
 }
 
-class _ScannerScreenState extends State<ScannerScreen> {
+class _ScannerScreenState extends State<ScannerScreen>
+    with WidgetsBindingObserver {
   static const Color green = Color(0xFF16856B);
   static const Color darkGreen = Color(0xFF12634F);
   static const Color background = Color(0xFFEAF5F1);
   static const Color softGreen = Color(0xFFC9EBDD);
 
-  late TextEditingController nomController;
-  late TextEditingController dosageController;
+  late final TextEditingController nomController;
+  late final TextEditingController dosageController;
+
+  CameraController? _cameraController;
+  final OcrService _ocrService = OcrService();
 
   bool modifier = false;
+  bool _isInitializing = true;
+  bool _isScanning = false;
+  bool _permissionDenied = false;
 
   @override
   void initState() {
     super.initState();
-
+    WidgetsBinding.instance.addObserver(this);
     nomController = TextEditingController(text: widget.initialNom);
     dosageController = TextEditingController(text: widget.initialDosage);
+    if (widget.cameraPreview == null) {
+      _initCamera();
+    } else {
+      _isInitializing = false;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (widget.cameraPreview != null) return;
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      _cameraController?.dispose();
+      _cameraController = null;
+    } else if (state == AppLifecycleState.resumed && !_isScanning) {
+      _initCamera();
+    }
+  }
+
+  Future<void> _initCamera() async {
+    if (!mounted) return;
+    setState(() {
+      _isInitializing = true;
+      _permissionDenied = false;
+    });
+
+    try {
+      final status = await Permission.camera.request();
+      if (!status.isGranted) {
+        if (!mounted) return;
+        setState(() {
+          _isInitializing = false;
+          _permissionDenied = true;
+        });
+        return;
+      }
+
+      final cameras = await availableCameras();
+      if (cameras.isEmpty) {
+        if (!mounted) return;
+        setState(() => _isInitializing = false);
+        return;
+      }
+
+      final back = cameras.firstWhere(
+        (c) => c.lensDirection == CameraLensDirection.back,
+        orElse: () => cameras.first,
+      );
+
+      final prev = _cameraController;
+      _cameraController = null;
+      await prev?.dispose();
+
+      final ctrl = CameraController(
+        back,
+        ResolutionPreset.high,
+        enableAudio: false,
+        imageFormatGroup: ImageFormatGroup.jpeg,
+      );
+      await ctrl.initialize();
+
+      if (!mounted) {
+        await ctrl.dispose();
+        return;
+      }
+      setState(() {
+        _cameraController = ctrl;
+        _isInitializing = false;
+      });
+    } catch (e) {
+      debugPrint('[MediTrack] Erreur caméra OCR: $e');
+      if (!mounted) return;
+      setState(() => _isInitializing = false);
+    }
+  }
+
+  Future<void> _scannerPhoto() async {
+    final ctrl = _cameraController;
+    if (ctrl == null || !ctrl.value.isInitialized || _isScanning) return;
+
+    setState(() => _isScanning = true);
+    try {
+      final photo = await ctrl.takePicture();
+      final res = await _ocrService.scanOrdonnance(photo.path);
+      if (!mounted) return;
+
+      if (res == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('scanner_no_information'.tr())),
+        );
+        return;
+      }
+
+      setState(() {
+        final nom = (res['nom'] ?? '').trim();
+        final dosage = (res['dosage'] ?? '').trim();
+        if (nom.isNotEmpty) nomController.text = nom;
+        if (dosage.isNotEmpty) dosageController.text = dosage;
+        if (nom.isEmpty || dosage.isEmpty) modifier = true;
+      });
+    } catch (e) {
+      debugPrint('[MediTrack] Erreur scan OCR: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('scanner_no_information'.tr())),
+      );
+    } finally {
+      if (mounted) setState(() => _isScanning = false);
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _cameraController?.dispose();
+    _ocrService.dispose();
     nomController.dispose();
     dosageController.dispose();
     super.dispose();
   }
 
-  // Confirmer les informations
   void _confirmer() {
     if (nomController.text.trim().isEmpty ||
         dosageController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('scanner_no_information'.tr())));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('scanner_no_information'.tr())),
+      );
       return;
     }
 
@@ -63,13 +182,53 @@ class _ScannerScreenState extends State<ScannerScreen> {
     });
   }
 
+  Widget _buildCamera(double scale) {
+    if (widget.cameraPreview != null) return widget.cameraPreview!;
+    if (_isInitializing) {
+      return Container(
+        color: const Color(0xFF263C36),
+        child: const Center(
+          child: CircularProgressIndicator(color: Colors.white),
+        ),
+      );
+    }
+    final ctrl = _cameraController;
+    if (ctrl != null && ctrl.value.isInitialized) {
+      return CameraPreview(ctrl);
+    }
+    return Container(
+      color: const Color(0xFF263C36),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.camera_alt_outlined, color: Colors.white, size: 55 * scale),
+          SizedBox(height: 12 * scale),
+          Text(
+            'scanner_camera_unavailable'.tr(),
+            style: TextStyle(color: Colors.white, fontSize: 14 * scale),
+          ),
+          TextButton(
+            onPressed: _permissionDenied ? openAppSettings : _initCamera,
+            child: Text(
+              _permissionDenied ? 'Paramètres' : 'Réessayer',
+              style: TextStyle(color: softGreen, fontSize: 13 * scale),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<bool>(
       valueListenable: SeniorModeController.isSenior,
       builder: (context, isSenior, child) {
-        // Facteur d'agrandissement
         final double scale = isSenior ? 1.2 : 1.0;
+        final canScan = widget.cameraPreview == null &&
+            _cameraController != null &&
+            _cameraController!.value.isInitialized &&
+            !_isScanning;
 
         return Scaffold(
           backgroundColor: background,
@@ -82,7 +241,6 @@ class _ScannerScreenState extends State<ScannerScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // HEADER
                   Row(
                     children: [
                       IconButton(
@@ -105,44 +263,16 @@ class _ScannerScreenState extends State<ScannerScreen> {
                       ),
                     ],
                   ),
-
                   SizedBox(height: 12 * scale),
-
-                  // ZONE SCANNER / CAMERA
                   ClipRRect(
                     borderRadius: BorderRadius.circular(18 * scale),
-                    child: Container(
+                    child: SizedBox(
                       height: 300 * scale,
                       width: double.infinity,
-                      color: Colors.black12,
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          // Camera Preview de Membre 4
-                          widget.cameraPreview ??
-                              Container(
-                                color: const Color(0xFF263C36),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.camera_alt_outlined,
-                                      color: Colors.white,
-                                      size: 55 * scale,
-                                    ),
-                                    SizedBox(height: 12 * scale),
-                                    Text(
-                                      'scanner_camera_unavailable'.tr(),
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 14 * scale,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-
-                          // CADRE DE DETECTION
+                          _buildCamera(scale),
                           Positioned.fill(
                             child: Padding(
                               padding: EdgeInsets.all(35 * scale),
@@ -152,36 +282,60 @@ class _ScannerScreenState extends State<ScannerScreen> {
                                     color: Colors.white,
                                     width: 2 * scale,
                                   ),
-                                  borderRadius: BorderRadius.circular(
-                                    5 * scale,
-                                  ),
+                                  borderRadius:
+                                      BorderRadius.circular(5 * scale),
                                 ),
                               ),
                             ),
                           ),
-
-                          // INSTRUCTION
                           Positioned(
-                            bottom: 15 * scale,
-                            left: 5,
-                            right: 5,
-                            child: Text(
-                              'scanner_instruction'.tr(),
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12 * scale,
-                              ),
+                            bottom: 12 * scale,
+                            left: 8 * scale,
+                            right: 8 * scale,
+                            child: Column(
+                              children: [
+                                if (widget.cameraPreview == null)
+                                  ElevatedButton.icon(
+                                    onPressed: canScan ? _scannerPhoto : null,
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: darkGreen,
+                                      foregroundColor: Colors.white,
+                                      shape: const StadiumBorder(),
+                                    ),
+                                    icon: _isScanning
+                                        ? SizedBox(
+                                            width: 16 * scale,
+                                            height: 16 * scale,
+                                            child:
+                                                const CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: Colors.white,
+                                            ),
+                                          )
+                                        : const Icon(Icons.document_scanner),
+                                    label: Text(
+                                      _isScanning ? '...' : 'Scanner',
+                                      style: TextStyle(fontSize: 13 * scale),
+                                    ),
+                                  ),
+                                SizedBox(height: 6 * scale),
+                                Text(
+                                  'scanner_instruction'.tr(),
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12 * scale,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
                     ),
                   ),
-
                   SizedBox(height: 16 * scale),
-
                   Container(
                     width: double.infinity,
                     padding: EdgeInsets.all(18 * scale),
@@ -200,10 +354,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
                             color: darkGreen,
                           ),
                         ),
-
                         SizedBox(height: 14 * scale),
-
-                        // NOM DU MEDICAMENT
                         Text(
                           'scanner_medicine_name'.tr(),
                           style: TextStyle(
@@ -211,9 +362,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-
                         SizedBox(height: 5 * scale),
-
                         TextField(
                           controller: nomController,
                           readOnly: !modifier,
@@ -228,15 +377,13 @@ class _ScannerScreenState extends State<ScannerScreen> {
                               vertical: 10 * scale,
                             ),
                             border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10 * scale),
+                              borderRadius:
+                                  BorderRadius.circular(10 * scale),
                               borderSide: BorderSide.none,
                             ),
                           ),
                         ),
-
                         SizedBox(height: 10 * scale),
-
-                        // DOSAGE
                         Text(
                           'scanner_dosage'.tr(),
                           style: TextStyle(
@@ -244,9 +391,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-
                         SizedBox(height: 5 * scale),
-
                         TextField(
                           controller: dosageController,
                           readOnly: !modifier,
@@ -261,27 +406,21 @@ class _ScannerScreenState extends State<ScannerScreen> {
                               vertical: 10 * scale,
                             ),
                             border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10 * scale),
+                              borderRadius:
+                                  BorderRadius.circular(10 * scale),
                               borderSide: BorderSide.none,
                             ),
                           ),
                         ),
-
                         SizedBox(height: 18 * scale),
-
-                        // BOUTONS
                         Row(
                           children: [
-                            // MODIFIER
                             Expanded(
                               child: SizedBox(
                                 height: 48 * scale,
                                 child: OutlinedButton(
-                                  onPressed: () {
-                                    setState(() {
-                                      modifier = !modifier;
-                                    });
-                                  },
+                                  onPressed: () =>
+                                      setState(() => modifier = !modifier),
                                   style: OutlinedButton.styleFrom(
                                     backgroundColor: Colors.white,
                                     foregroundColor: darkGreen,
@@ -306,10 +445,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
                                 ),
                               ),
                             ),
-
                             SizedBox(width: 12 * scale),
-
-                            // CONFIRMER
                             Expanded(
                               child: SizedBox(
                                 height: 48 * scale,

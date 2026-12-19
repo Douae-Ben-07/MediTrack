@@ -1,3 +1,4 @@
+//lib/services/missed_dose_alarm.dart
 import 'dart:ui';
 
 import 'package:android_alarm_manager_plus/android_alarm_manager_plus.dart';
@@ -12,16 +13,12 @@ const int _alarmBase = 500000;
 
 DateTime? _parseDate(String? s) {
   if (s == null || s.isEmpty) return null;
-
   final p = s.split('/');
   if (p.length != 3) return null;
-
   final j = int.tryParse(p[0]);
   final m = int.tryParse(p[1]);
   final a = int.tryParse(p[2]);
-
   if (j == null || m == null || a == null) return null;
-
   return DateTime(a, m, j);
 }
 
@@ -67,20 +64,16 @@ class MissedDoseAlarm {
     await AndroidAlarmManager.initialize();
   }
 
-  // Demander la permission SMS lorsque l'application est ouverte.
   static Future<bool> demanderPermissionSms() async {
     return await TelephonySMS().requestPermission();
   }
 
-  // Programmer une alarme apres le delai de 30 minutes.
   static Future<void> schedule({
     required int traitementId,
     required DateTime heurePrevue,
   }) async {
     var quand = heurePrevue.add(const Duration(minutes: kDelaiMaxMinutes));
-
     final now = DateTime.now();
-
     while (quand.isBefore(now)) {
       quand = quand.add(const Duration(days: 1));
     }
@@ -96,9 +89,6 @@ class MissedDoseAlarm {
     );
   }
 
-  // L'utilisateur touche "Je ne prends pas" sur l'alarme : la dose est
-  // enregistree MANQUE tout de suite (historique), mais le SMS au tuteur
-  // part seulement 30 minutes apres l'heure prevue (missedDoseCallback).
   static Future<void> declarerManquee(int tid) async {
     try {
       final db = await DatabaseHelper.instance.database;
@@ -164,7 +154,8 @@ Future<void> _manquerEtPrevenir(
   if (contact.isEmpty) return;
 
   final lang = await _langueApplication();
-  final patient = '${r['nom_complet'] ?? (lang.startsWith('en') ? 'The patient' : 'Le patient')}';
+  final patient =
+      '${r['nom_complet'] ?? (lang.startsWith('en') ? 'The patient' : 'Le patient')}';
   final nom = '${r['nom'] ?? ''}';
   final dosage = '${r['dosage'] ?? ''}';
   final frequence = '${r['frequence'] ?? ''}'.trim();
@@ -180,10 +171,7 @@ Future<void> _manquerEtPrevenir(
   );
 
   try {
-    await TelephonySMS().sendSMS(
-      phone: contact,
-      message: smsText,
-    );
+    await TelephonySMS().sendSMS(phone: contact, message: smsText);
   } catch (e) {
     debugPrint('Erreur envoi SMS: $e');
   }
@@ -218,22 +206,17 @@ Future<void> missedDoseCallback(int id) async {
     );
 
     if (rows.isEmpty) return;
-
     final r = rows.first;
 
     final heure = '${r['heure_prise'] ?? ''}';
     final parts = heure.split(':');
-
     final hh = parts.length == 2 ? int.tryParse(parts[0]) : null;
     final mm = parts.length == 2 ? int.tryParse(parts[1]) : null;
-
     if (hh == null || mm == null) return;
 
     final now = DateTime.now();
-
     final base = now.subtract(const Duration(minutes: kDelaiMaxMinutes));
     final jourPrevu = DateTime(base.year, base.month, base.day);
-
     final prevue = DateTime(
       jourPrevu.year,
       jourPrevu.month,
@@ -244,12 +227,12 @@ Future<void> missedDoseCallback(int id) async {
 
     final debut = _parseDate(r['date_debut']?.toString());
     final fin = _parseDate(r['date_fin']?.toString());
-
-    final actif =
-        (debut == null || !jourPrevu.isBefore(debut)) &&
+    final actif = (debut == null || !jourPrevu.isBefore(debut)) &&
         (fin == null || !jourPrevu.isAfter(fin));
 
-    if (actif) await _manquerEtPrevenir(tid, prevue, r);
+    if (actif) {
+      await _manquerEtPrevenir(tid, prevue, r);
+    }
 
     if (fin == null || jourPrevu.isBefore(fin)) {
       await MissedDoseAlarm.schedule(

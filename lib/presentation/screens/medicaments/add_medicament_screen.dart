@@ -4,14 +4,11 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../../data/database_helper.dart';
-
 import 'package:meditrack/services/notification_service.dart';
-
 import '../../widgets/custom_button.dart';
 import '../auth/register_screen.dart' show AuthStore;
 import '../../../presentation/notification/notification_screen.dart'
     show NotificationInboxStore, NotificationType;
-
 import 'package:meditrack/services/missed_dose_alarm.dart';
 
 class MedicamentItem {
@@ -37,10 +34,7 @@ class MedicamentItem {
   final String forme;
   final int stock;
   final int seuil;
-
-  // Nom du traitement associé au médicament.
   final String nomTraitement;
-
   final String? prochainePrise;
   final int frequence;
   final List<String> heuresPrise;
@@ -77,7 +71,6 @@ class MedicamentItem {
 
   factory MedicamentItem.fromForm(Map<String, String> d) {
     final heure = d['heure'] ?? '';
-
     final heures = (d['heures'] ?? '')
         .split('|')
         .where((h) => h.isNotEmpty)
@@ -143,17 +136,13 @@ class MedicamentStore extends ChangeNotifier {
   int? _loadedUserId;
 
   List<MedicamentItem> get items => List.unmodifiable(_items);
-
   List<MedicamentItem> get actifs => _items.where((m) => !m.termine).toList();
-
   List<MedicamentItem> get termines => _items.where((m) => m.termine).toList();
 
   Future<int> resolveActiveUserId([Database? existingDb]) async {
     final db = existingDb ?? await DatabaseHelper.instance.database;
     final currentUser = AuthStore.instance.currentUser;
 
-    // Ne jamais rattacher des données à un autre compte lorsqu'aucune
-    // session n'est ouverte.
     if (currentUser == null || currentUser.email.trim().isEmpty) {
       throw StateError('Aucun utilisateur connecté.');
     }
@@ -170,7 +159,6 @@ class MedicamentStore extends ChangeNotifier {
       return matched.first['id'] as int;
     }
 
-    // Créer l'entrée SQLite uniquement pour le compte actuellement connecté.
     return await db.insert('users', {
       'username': email,
       'password': currentUser.password,
@@ -189,9 +177,7 @@ class MedicamentStore extends ChangeNotifier {
     final db = await DatabaseHelper.instance.database;
     final userId = await resolveActiveUserId(db);
 
-    // Le cache est valide uniquement pour le compte qui l'a chargé.
     if (_loaded && !force && _loadedUserId == userId) return;
-
 
     final rows = await DatabaseHelper.instance.getMedicamentsByUser(userId);
 
@@ -246,13 +232,12 @@ class MedicamentStore extends ChangeNotifier {
     final heures = item.heuresPrise.isNotEmpty
         ? item.heuresPrise
         : (item.prochainePrise != null && item.prochainePrise!.isNotEmpty
-              ? [item.prochainePrise!]
-              : ['08:00']);
+            ? [item.prochainePrise!]
+            : ['08:00']);
 
     final freqLabel = '${item.frequence}x/jour';
     var remindersOk = true;
 
-    // NOUVEAU : permission SMS (il faut que l'app soit ouverte pour la demander)
     if ((item.contact ?? '').isNotEmpty) {
       try {
         await MissedDoseAlarm.demanderPermissionSms();
@@ -261,10 +246,7 @@ class MedicamentStore extends ChangeNotifier {
       }
     }
 
-    for (int i = 0; i < heures.length; i++) {
-      final h = heures[i];
-
-      // NOUVEAU : on garde l'id du traitement (tid)
+    for (final h in heures) {
       final tid = await DatabaseHelper.instance.insertTraitement({
         'medicament_id': medId,
         'heure_prise': h,
@@ -365,13 +347,10 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
   final _contactCtrl = TextEditingController();
 
   String? _forme;
-
   int _frequence = 1;
   List<String?> _heures = [null];
-
   DateTime? _dateDebut;
   DateTime? _dateFin;
-
   bool _isSaving = false;
 
   @override
@@ -421,7 +400,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
 
       final Map<String, String> data = {
         'nom': _nomCtrl.text.trim(),
-        // Nom du traitement auquel ce médicament est associé.
         'nomTraitement': _traitementCtrl.text.trim(),
         'dosage': _dosageCtrl.text.trim(),
         'forme': _forme ?? '',
@@ -458,9 +436,9 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSaving = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Erreur ajout médicament : $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erreur ajout médicament : $e')),
+      );
     }
   }
 
@@ -618,7 +596,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                       ),
                     ],
                   ),
-
                   Padding(
                     padding: const EdgeInsets.only(left: 28, top: 4),
                     child: Text(
@@ -629,9 +606,7 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                       ),
                     ),
                   ),
-
                   SizedBox(height: senior ? 26 : 20),
-
                   Container(
                     padding: EdgeInsets.all(senior ? 20 : 16),
                     decoration: BoxDecoration(
@@ -649,7 +624,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                             validator: (v) => _required(v, 'name_label'.tr()),
                             senior: senior,
                           ),
-
                           _input(
                             controller: _traitementCtrl,
                             label: 'associated_treatment'.tr(),
@@ -658,7 +632,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                                 _required(v, 'treatment_name_label'.tr()),
                             senior: senior,
                           ),
-
                           _input(
                             controller: _dosageCtrl,
                             label: 'dosage'.tr(),
@@ -666,9 +639,7 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                             validator: (v) => _required(v, 'dosage_label'.tr()),
                             senior: senior,
                           ),
-
                           _formeDropdown(senior),
-
                           _input(
                             controller: _quantiteCtrl,
                             label: 'initial_quantity'.tr(),
@@ -680,7 +651,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                             validator: (v) => _number(v, 'quantity_label'.tr()),
                             senior: senior,
                           ),
-
                           _input(
                             controller: _seuilCtrl,
                             label: 'alert_threshold'.tr(),
@@ -693,7 +663,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                                 _number(v, 'threshold_label'.tr()),
                             senior: senior,
                           ),
-
                           _input(
                             controller: _contactCtrl,
                             label: 'emergency_contact'.tr(),
@@ -706,14 +675,11 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                             ],
                             senior: senior,
                           ),
-
                           _frequenceDropdown(senior),
-
                           ...List.generate(
                             _frequence,
                             (index) => _heurePriseField(index, senior),
                           ),
-
                           _dateField(
                             label: 'start_date'.tr(),
                             icon: Icons.calendar_today_outlined,
@@ -724,7 +690,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                                 : null,
                             senior: senior,
                           ),
-
                           _dateField(
                             label: 'end_date'.tr(),
                             icon: Icons.event_available_outlined,
@@ -734,12 +699,10 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                               if (_dateFin == null) {
                                 return 'choose_end_date'.tr();
                               }
-
                               if (_dateDebut != null &&
                                   _dateFin!.isBefore(_dateDebut!)) {
                                 return 'end_date_after_start'.tr();
                               }
-
                               return null;
                             },
                             senior: senior,
@@ -748,9 +711,7 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
                       ),
                     ),
                   ),
-
                   SizedBox(height: senior ? 32 : 28),
-
                   SizedBox(
                     width: double.infinity,
                     height: senior ? 68 : 52,
@@ -793,7 +754,6 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
         decoration: _decoration('frequency_per_day'.tr(), Icons.repeat, senior),
         items: List.generate(4, (index) {
           final nombre = index + 1;
-
           return DropdownMenuItem<int>(
             value: nombre,
             alignment: Alignment.center,
@@ -823,19 +783,18 @@ class _AddMedicamentScreenState extends State<AddMedicamentScreen> {
             : null,
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: senior ? 19 : 14),
-        decoration:
-            _decoration(
-              'dose_time'.tr(args: [(index + 1).toString()]),
-              Icons.access_time,
-              senior,
-            ).copyWith(
-              hintText: _heures[index] ?? 'choose_time'.tr(),
-              suffixIcon: Icon(
-                Icons.schedule,
-                color: _primary,
-                size: senior ? 28 : 20,
-              ),
-            ),
+        decoration: _decoration(
+          'dose_time'.tr(args: [(index + 1).toString()]),
+          Icons.access_time,
+          senior,
+        ).copyWith(
+          hintText: _heures[index] ?? 'choose_time'.tr(),
+          suffixIcon: Icon(
+            Icons.schedule,
+            color: _primary,
+            size: senior ? 28 : 20,
+          ),
+        ),
       ),
     );
   }

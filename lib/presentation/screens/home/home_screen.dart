@@ -15,8 +15,10 @@ import '../history/history_screen.dart';
 import '../medicaments/planing_screen.dart';
 import '../medicaments/statistiques.dart';
 import '../../PDF/rapport_pdf_screen.dart';
-import '../../scanner/scanner_screen.dart';
+//import '../../scanner/scanner_screen.dart';
 import '../../profil/profile_screen.dart';
+
+import 'package:meditrack/services/scanner_camera_page.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -402,7 +404,27 @@ class _HomeScreenState extends State<HomeScreen> {
                             Icons.qr_code_scanner,
                             'home_qr_code'.tr(),
                             'home_scan_medicine'.tr(),
-                            onTap: () => _push(const ScannerScreen()),
+                            //onTap: () => _push(const ScannerCameraPage()),
+                            onTap: () async {
+                              final navigator = Navigator.of(context);
+                              final rawResult = await navigator.push(
+                                MaterialPageRoute(
+                                  builder: (_) => const ScannerCameraPage(),
+                                ),
+                              );
+
+                              if (!mounted || rawResult is! Map) return;
+
+                              await navigator.push(
+                                MaterialPageRoute(
+                                  builder: (_) => AddMedicamentScreen(
+                                    initialNom: rawResult['nom']?.toString(),
+                                    initialDosage: rawResult['dosage']
+                                        ?.toString(),
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                         ),
                         const SizedBox(width: 10),

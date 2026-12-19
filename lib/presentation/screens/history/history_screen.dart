@@ -76,7 +76,9 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     super.initState();
 
     if (widget.prises == null) {
-      PriseStore.instance.load();
+      // force: true -> recharge toujours depuis la base (les prises validées
+      // depuis l'alarme/notification n'passent pas par ce store).
+      PriseStore.instance.load(force: true);
     }
   }
 
@@ -586,7 +588,7 @@ class PriseStore extends ChangeNotifier {
         return 'PRIS';
 
       case PriseStatus.oubliee:
-        return 'OUBLIE';
+        return 'MANQUE';
 
       case PriseStatus.enRetard:
         return 'RETARD';

@@ -1,11 +1,15 @@
+// lib/services/notification_service.dart
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:meditrack/data/database_helper.dart';
+import 'package:meditrack/services/alarm_ring_page.dart';
+import 'package:meditrack/services/alarm_sound_player.dart';
 import 'package:meditrack/services/missed_dose_alarm.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
@@ -23,18 +27,21 @@ class NotificationService {
   static final FlutterLocalNotificationsPlugin _notifications =
       FlutterLocalNotificationsPlugin();
 
-  static const _channelId = 'mediTrack_rappels_v2';
+  static const _channelId = 'mediTrack_rappels';
   static const _channelName = 'Rappels MediTrack';
   static const _channelDescription = "Rappel avant l'heure de prise";
 
-  static const _alarmChannelId = 'mediTrack_alarme_v4';
+  static const bool _sonSysteme = false;
+  static const _sonRaw = 'alarm_loop'; // android/app/src/main/res/raw/alarm_loop.mp3
+
+  static final GlobalKey<NavigatorState> navigatorKey =
+      GlobalKey<NavigatorState>();
+
+  static const _alarmChannelId =
+      _sonSysteme ? 'mediTrack_alarme_v6s' : 'mediTrack_alarme_v6a';
   static const _alarmChannelName = 'Alarme médicament';
   static const _alarmChannelDescription =
       "Alarme sonore à l'heure de prise du médicament";
-
-  // Remplace par RawResourceAndroidNotificationSound('alarm_loop') uniquement
-  // si android/app/src/main/res/raw/alarm_loop.wav existe et est valide.
-  static const _alarmSound = RawResourceAndroidNotificationSound('alarm_loop');
 
   static const int minutesAvant = 10;
   static const int _dureeAlarmeMs = 120000;
@@ -61,26 +68,12 @@ class NotificationService {
     final android = _notifications.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
 
-    final notifGranted = await android?.requestNotificationsPermission();
-    debugPrint('[MediTrack] Permission notifications: $notifGranted');
-
+    await android?.requestNotificationsPermission();
     try {
-      final exactGranted = await android?.requestExactAlarmsPermission();
-      debugPrint('[MediTrack] Permission alarmes exactes: $exactGranted');
+      await android?.requestExactAlarmsPermission();
     } catch (e) {
-      debugPrint('[MediTrack] Permission alarmes exactes erreur: $e');
+      debugPrint('Permission alarmes exactes: $e');
     }
-
-    await android?.createNotificationChannel(
-      AndroidNotificationChannel(
-        _channelId,
-        _channelName,
-        description: _channelDescription,
-        importance: Importance.max,
-        playSound: true,
-        enableVibration: true,
-      ),
-    );
 
     await android?.createNotificationChannel(
       AndroidNotificationChannel(
@@ -88,46 +81,142 @@ class NotificationService {
         _alarmChannelName,
         description: _alarmChannelDescription,
         importance: Importance.max,
-        playSound: true,
-        sound: _alarmSound,
+        playSound: _sonSysteme,
+        sound: _sonSysteme
+            ? const RawResourceAndroidNotificationSound(_sonRaw)
+            : null,
         audioAttributesUsage: AudioAttributesUsage.alarm,
         enableVibration: true,
         vibrationPattern: Int64List.fromList([0, 1000, 500, 1000, 500, 1000]),
       ),
     );
 
+    try {
+      final exact = await android?.canScheduleExactNotifications();
+      debugPrint(
+        '[MediTrack] init : fuseau Dart=${tz.local.name}, '
+        'décalage appareil=${DateTime.now().timeZoneOffset}, '
+        'alarmes exactes autorisées=$exact',
+      );
+    } catch (e) {
+      debugPrint('[MediTrack] diagnostic init: $e');
+    }
+
     _initialized = true;
+
+    if (!_lancementTraite) {
+      _lancementTraite = true;
+      try {
+        final d = await _notifications.getNotificationAppLaunchDetails();
+        final resp = d?.notificationResponse;
+        if ((d?.didNotificationLaunchApp ?? false) && resp != null) {
+          debugPrint('[MediTrack] lancée depuis notification: '
+              'action=${resp.actionId} payload=${resp.payload}');
+          unawaited(traiterReponse(resp, demarrageFroid: true));
+        }
+      } catch (e) {
+        debugPrint('[MediTrack] launchDetails: $e');
+      }
+    }
   }
 
+  static bool _lancementTraite = false;
+  static bool _pageOuverte = false;
+ 
   static Future<void> _setLocalTimeZone() async {
+    tz.setLocalLocation(tz.UTC);
     try {
       final dynamic info = await FlutterTimezone.getLocalTimezone();
       final String name = info is String ? info : info.identifier as String;
-      tz.setLocalLocation(tz.getLocation(name));
-      debugPrint('[MediTrack] Fuseau horaire: $name');
+      debugPrint('[MediTrack] fuseau du téléphone : $name');
     } catch (e) {
-      debugPrint('[MediTrack] Impossible de détecter le fuseau horaire: $e');
+      debugPrint('Impossible de détecter le fuseau horaire: $e');
     }
   }
 
-  static Future<void> traiterReponse(NotificationResponse r) async {
-    debugPrint(
-      '[MediTrack] Réponse notif: actionId=${r.actionId}, payload=${r.payload}',
-    );
-    final tid = int.tryParse(r.payload ?? '');
-    if (tid == null || tid <= 0) return;
+  static Future<void> traiterReponse(NotificationResponse r,
+      {bool demarrageFroid = false}) async {
+    debugPrint('[MediTrack] réponse notification: action=${r.actionId} '
+        'type=${r.notificationResponseType} payload=${r.payload}');
+    final infos = AlarmeInfos.parse(r.payload);
+    if (infos == null) return;
 
     if (r.actionId == kActionPris) {
+      await repondre(infos.tid, pris: true);
+    } else if (r.actionId == kActionArreter) {
+      await repondre(infos.tid, pris: false);
+    } else if (infos.complet) {
+      // Appui sur la notification / ouverture plein écran -> écran d'alarme.
+      unawaited(_ouvrirEcranAlarme(infos, delai: demarrageFroid));
+    }
+  }
+
+  //Coupe l'alarme (son + notification) SANS perdre la reepetition de demain.
+  static Future<void> arreterAlarme(AlarmeInfos infos) async {
+    try {
+      await AlarmSoundPlayer.stop();
+    } catch (_) {}
+    try {
+      // cancel(id) supprime aussi la repetition programmée -> on reprogramme.
+      await _notifications.cancel(infos.tid);
+    } catch (e) {
+      debugPrint('[MediTrack] cancel: $e');
+    }
+    if (infos.complet) {
+      try {
+        await _planifierAlarme(infos);
+      } catch (e) {
+        debugPrint('[MediTrack] reprogrammation alarme: $e');
+      }
+    }
+  }
+
+  //true = enregistre false = deja enregistre (ex. deja "manque" à +30 min).
+  static Future<bool> repondre(int tid, {required bool pris}) async {
+    await arreterAlarme(AlarmeInfos.minimal(tid));
+    if (pris) {
       try {
         final ok =
             await DatabaseHelper.instance.validerPrise(traitementId: tid);
-        debugPrint('[MediTrack] Prise validée ($tid): $ok');
+        debugPrint('[MediTrack] "J\'ai pris" ($tid) -> $ok');
+        return ok;
       } catch (e) {
         debugPrint('[MediTrack] Erreur validation prise ($tid): $e');
+        return false;
       }
-    } else if (r.actionId == kActionArreter) {
-      await MissedDoseAlarm.declarerManquee(tid);
     }
+    try {
+      await MissedDoseAlarm.declarerManquee(tid);
+      debugPrint('[MediTrack] "Je ne prends pas" ($tid) -> manquée');
+      return true;
+    } catch (e) {
+      debugPrint('[MediTrack] Erreur manquée ($tid): $e');
+      return false;
+    }
+  }
+
+  static Future<void> ouvrirEcranAlarmeTest(AlarmeInfos i) =>
+      _ouvrirEcranAlarme(i, delai: false);
+
+  static Future<void> _ouvrirEcranAlarme(AlarmeInfos i,
+      {required bool delai}) async {
+    if (_pageOuverte) return;
+    if (delai) await Future.delayed(const Duration(seconds: 2));
+    for (var n = 0; n < 40; n++) {
+      final nav = navigatorKey.currentState;
+      if (nav != null) {
+        _pageOuverte = true;
+        nav
+            .push(MaterialPageRoute(
+              fullscreenDialog: true,
+              builder: (_) => AlarmRingPage(infos: i),
+            ))
+            .whenComplete(() => _pageOuverte = false);
+        return;
+      }
+      await Future.delayed(const Duration(milliseconds: 500));
+    }
+    debugPrint('[MediTrack] navigatorKey non branché sur MaterialApp !');
   }
 
   static NotificationDetails _detailsRappel() {
@@ -137,7 +226,7 @@ class NotificationService {
         _channelName,
         channelDescription: _channelDescription,
         importance: Importance.max,
-        priority: Priority.max,
+        priority: Priority.high,
       ),
     );
   }
@@ -154,25 +243,28 @@ class NotificationService {
         visibility: NotificationVisibility.public,
         fullScreenIntent: true,
         audioAttributesUsage: AudioAttributesUsage.alarm,
-        playSound: true,
-        sound: _alarmSound,
+        playSound: _sonSysteme,
+        sound: _sonSysteme
+            ? const RawResourceAndroidNotificationSound(_sonRaw)
+            : null,
         enableVibration: true,
         vibrationPattern: Int64List.fromList([0, 1000, 500, 1000, 500, 1000]),
         ongoing: true,
-        autoCancel: true,
+        autoCancel: false,
         timeoutAfter: _dureeAlarmeMs,
+        additionalFlags: Int32List.fromList(<int>[4]),
         actions: const <AndroidNotificationAction>[
           AndroidNotificationAction(
             kActionPris,
             "J'ai pris ✓",
-            cancelNotification: true,
             showsUserInterface: true,
+            cancelNotification: true,
           ),
           AndroidNotificationAction(
             kActionArreter,
             'Je ne prends pas ✗',
-            cancelNotification: true,
             showsUserInterface: true,
+            cancelNotification: true,
           ),
         ],
       ),
@@ -181,7 +273,6 @@ class NotificationService {
 
   static Future<void> showTestNotification() async {
     await init();
-
     await _notifications.show(
       9999,
       'MediTrack',
@@ -190,33 +281,28 @@ class NotificationService {
     );
   }
 
-  static Future<void> showTestAlarm({int? traitementId}) async {
+  static Future<void> showTestAlarm({int traitementId = 0}) async {
     await init();
-
-    int tid = traitementId ?? 0;
-    if (tid <= 0) {
-      final db = await DatabaseHelper.instance.database;
-      final rows = await db.query('traitements', limit: 1);
-      if (rows.isNotEmpty) {
-        tid = rows.first['id'] as int;
-      }
-    }
-
     await _notifications.show(
       9998,
       'Alarme : heure du médicament',
-      "Test d'alarme MediTrack (traitement #$tid)",
+      "Test d'alarme MediTrack",
       _detailsAlarme(),
-      payload: '$tid',
+      payload: AlarmeInfos(traitementId, 'Test', '1 comprimé', 'Test',
+              DateTime.now())
+          .encode(),
     );
+    if (!_sonSysteme) await AlarmSoundPlayer.play(siPasDejaEnCours: true);
   }
 
+  //[t] est une heure LOCALE du telephone. Retourne le mme instant (en UTC),
+  //aujourd'hui si l'heure n'est pas passée, sinon demain.
   static tz.TZDateTime _prochaine(DateTime t) {
     var cible = t;
-    if (cible.isBefore(DateTime.now())) {
+    if (!cible.isAfter(DateTime.now())) {
       cible = cible.add(const Duration(days: 1));
     }
-    return tz.TZDateTime.from(cible, tz.local);
+    return tz.TZDateTime.from(cible, tz.UTC);
   }
 
   static Future<void> _planifier({
@@ -228,14 +314,14 @@ class NotificationService {
     String? payload,
     AndroidScheduleMode mode = AndroidScheduleMode.exactAllowWhileIdle,
   }) async {
-    Future<void> schedule(AndroidScheduleMode scheduleMode) {
+    Future<void> schedule(AndroidScheduleMode mode) {
       return _notifications.zonedSchedule(
         id,
         titre,
         corps,
         quand,
         details,
-        androidScheduleMode: scheduleMode,
+        androidScheduleMode: mode,
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,
         matchDateTimeComponents: DateTimeComponents.time,
@@ -245,11 +331,15 @@ class NotificationService {
 
     try {
       await schedule(mode);
-      debugPrint('[MediTrack] Notification $id programmée ($mode) : $quand');
+      debugPrint(
+        '[MediTrack] Notification $id programmée ($mode) : $quand '
+        '(UTC : ${quand.toUtc()})',
+      );
     } on PlatformException catch (e) {
       if (e.code == 'exact_alarms_not_permitted') {
         debugPrint(
-          '[MediTrack] ATTENTION : permission alarmes exactes refusée pour $id',
+          '[MediTrack] ATTENTION : permission "Alarmes et rappels" refusée, '
+          'programmation NON exacte pour $id : $quand',
         );
         await schedule(AndroidScheduleMode.inexactAllowWhileIdle);
       } else {
@@ -257,7 +347,6 @@ class NotificationService {
         rethrow;
       }
     }
-
     final attente = await _notifications.pendingNotificationRequests();
     debugPrint('[MediTrack] Notifications en attente : ${attente.length}');
   }
@@ -283,13 +372,24 @@ class NotificationService {
       payload: '$id_t',
     );
 
-    await _planifier(
-      id: id_t,
-      titre: 'Heure du médicament - $nom_trait',
-      corps: "$nom - $dosage : c'est l'heure de la prise !$remarque",
-      quand: _prochaine(heur_prise),
+    final infos = AlarmeInfos(id_t, nom, dosage, nom_trait, heur_prise,
+        remarque: remarque);
+    await _planifierAlarme(infos);
+
+    //Ancien mode seulement :sonnerie via AlarmManager (plus lente à demarrer).
+    if (!_sonSysteme) {
+      await AlarmSoundPlayer.planifier(idTraitement: id_t, heure: heur_prise);
+    }
+  }
+
+  static Future<void> _planifierAlarme(AlarmeInfos i) {
+    return _planifier(
+      id: i.tid,
+      titre: 'Heure du médicament - ${i.nomTrait}',
+      corps: "${i.nom} - ${i.dosage} : c'est l'heure de la prise !${i.remarque}",
+      quand: _prochaine(i.heure),
       details: _detailsAlarme(),
-      payload: '$id_t',
+      payload: i.encode(),
       mode: AndroidScheduleMode.alarmClock,
     );
   }
@@ -297,9 +397,49 @@ class NotificationService {
   static Future<void> cancelRappel(int idT) async {
     await _notifications.cancel(idT);
     await _notifications.cancel(_rappelOffset + idT);
+    await AlarmSoundPlayer.annuler(idT);
   }
 
   static Future<void> cancelAll() async {
     await _notifications.cancelAll();
+  }
+}
+class AlarmeInfos {
+  AlarmeInfos(this.tid, this.nom, this.dosage, this.nomTrait, this.heure,
+      {this.remarque = ''})
+      : complet = true;
+  AlarmeInfos.minimal(this.tid)
+      : nom = '',
+        dosage = '',
+        nomTrait = '',
+        heure = DateTime.now(),
+        remarque = '',
+        complet = false;
+
+  final int tid;
+  final String nom, dosage, nomTrait, remarque;
+  final DateTime heure;
+  final bool complet;
+
+  String _c(String s) => s.replaceAll('|', ' ');
+
+  String encode() {
+    final hh = heure.hour.toString().padLeft(2, '0');
+    final mm = heure.minute.toString().padLeft(2, '0');
+    return '$tid|${_c(nom)}|${_c(dosage)}|${_c(nomTrait)}|$hh:$mm|${_c(remarque)}';
+  }
+
+  static AlarmeInfos? parse(String? p) {
+    if (p == null || p.isEmpty) return null;
+    final s = p.split('|');
+    final tid = int.tryParse(s[0]);
+    if (tid == null) return null;
+    if (s.length < 5) return AlarmeInfos.minimal(tid);
+    final hm = s[4].split(':');
+    final now = DateTime.now();
+    final h = DateTime(now.year, now.month, now.day,
+        int.tryParse(hm[0]) ?? 8, int.tryParse(hm.length > 1 ? hm[1] : '0') ?? 0);
+    return AlarmeInfos(tid, s[1], s[2], s[3], h,
+        remarque: s.length > 5 ? s[5] : '');
   }
 }
