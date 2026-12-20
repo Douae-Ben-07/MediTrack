@@ -117,4 +117,8 @@ Notifications, alarmes et rappels (alarmes exactes), notifications en plein écr
 
 ## Équipe
 
-À compléter : noms et rôles des membres du projet.
+| Membre | Responsabilités | Dossiers |
+|---|---|---|
+| **Houda MERZOUKI** | Services (backend) : notifications, alarme sonore et écran d'alarme, suivi des doses manquées et SMS au tuteur, OCR (scan de la boîte), rapport PDF, synthèse vocale | `lib/services/` |
+| **Aya SGHIOUER** | Interface de l'application (frontend) : écrans, widgets, navigation, modèles du domaine et éléments communs | `lib/presentation/`, `lib/domain/`, `lib/core/` |
+| **Douae BENYACHOU** | Base de données SQLite (tables, requêtes, accès aux données) et point d'entrée de l'application | `lib/data/`, `lib/main.dart` |
