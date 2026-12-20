@@ -150,7 +150,7 @@ class _HomeScreenState extends State<HomeScreen> {
     await _ouvrirTraitements();
   }
 
-  // Regrouper les médicaments selon le nom du traitement.
+  //Regrouper les medicaments selon le nom du traitement
   List<TreatmentGroupViewData> _buildTreatmentGroups(
     List<MedicamentItem> medications,
   ) {
@@ -351,9 +351,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _push(const NotificationsScreen());
   }
 
-  // =========================================================
-  // PROCHAINE PRISE : FONCTIONS DE VERIFICATION
-  // =========================================================
+  // PROCHAINE PRISE :FONCTIONS DE VERIFICATION
 
   DateTime? _parseDateFr(String? value) {
     if (value == null || value.trim().isEmpty) {
@@ -413,9 +411,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return false;
   }
 
-  // =========================================================
   // RECHERCHER LA PROCHAINE DOSE NON ENREGISTREE
-  // =========================================================
 
   Future<Map<String, dynamic>?> _chargerProchainePrise() async {
     try {
@@ -576,9 +572,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  // =========================================================
   // INTERFACE PRINCIPALE
-  // =========================================================
 
   @override
   Widget build(BuildContext context) {
@@ -682,7 +676,6 @@ class _HomeScreenState extends State<HomeScreen> {
                             'home_qr_code'.tr(),
                             'home_scan_medicine'.tr(),
 
-                            //onTap: () => _push(const ScannerCameraPage()),
                             onTap: () async {
                               final navigator = Navigator.of(context);
                               final rawResult = await navigator.push(
@@ -697,15 +690,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                 MaterialPageRoute(
                                   builder: (_) => AddMedicamentScreen(
                                     initialNom: rawResult['nom']?.toString(),
-                                    initialDosage: rawResult['dosage']
-                                        ?.toString(),
+                                    initialDosage: rawResult['dosage']?.toString(),
                                   ),
                                 ),
                               );
-
-                            onTap: () {
-                              _push(const ScannerScreen());
-
                             },
                           ),
                         ),
@@ -755,9 +743,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // =========================================================
   // HEADER
-  // =========================================================
 
   Widget _header() {
     return Row(
@@ -816,9 +802,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // =========================================================
   // PROCHAINE PRISE
-  // =========================================================
 
   Widget _prochainePriseCard() {
     return FutureBuilder<Map<String, dynamic>?>(
@@ -851,12 +835,12 @@ class _HomeScreenState extends State<HomeScreen> {
             ? 'Aucune prise à venir'
             : (nextDose['medication_name']?.toString().trim() ?? '');
 
-        // Dosage séparé du nom du médicament.
+        //Dosage separe du nom du medicament
         final String dosage = aPrendre
             ? (nextDose['dosage']?.toString().trim() ?? '')
             : '';
 
-        // Afficher le nom et le dosage une seule fois.
+        //Afficher le nom et le dosage une seule fois
         final String medicineDisplay = [
           medicineName,
           dosage,
@@ -909,7 +893,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
                     const SizedBox(height: 3),
 
-                    // Nom du médicament + dosage en vert foncé.
+                    //Nom du medicament +dosage en vert fonce
                     Text(
                       'Médicament : $medicineDisplay',
                       maxLines: 1,
@@ -963,9 +947,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // =========================================================
   // AJOUTER MEDICAMENT
-  // =========================================================
 
   Widget _ajouterButton() {
     return Material(
@@ -1021,9 +1003,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // =========================================================
   // RAPPORT DE SUIVI
-  // =========================================================
 
   Widget _rapportSuivi() {
     return ListenableBuilder(
@@ -1138,9 +1118,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // =========================================================
   // BOTTOM NAVIGATION
-  // =========================================================
 
   Widget _bottomNav({required bool modeSenior}) {
     return Container(
@@ -1260,9 +1238,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // =========================================================
   // FEATURE CARDS
-  // =========================================================
 
   Widget _featureCard(
     IconData icon,
@@ -1329,9 +1305,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // =========================================================
-  // MODE SENIOR
-  // =========================================================
+  //MODE SENIOR
 
   Widget _seniorCard() {
     return Container(

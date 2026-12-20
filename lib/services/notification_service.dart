@@ -1,4 +1,5 @@
 // lib/services/notification_service.dart
+// ignore_for_file: non_constant_identifier_names
 import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui';
@@ -31,9 +32,12 @@ class NotificationService {
   static const _channelName = 'Rappels MediTrack';
   static const _channelDescription = "Rappel avant l'heure de prise";
 
+  //true =le SON est jou par le systeme (canal de notification, instantane s'arete quand la notification est fermre) -> recommander
+//false = ancien mode : son joue par AlarmSoundPlayer (audioplayers)
   static const bool _sonSysteme = false;
-  static const _sonRaw = 'alarm_loop'; // android/app/src/main/res/raw/alarm_loop.mp3
+  static const _sonRaw = 'alarm_loop'; 
 
+  //a donner a MaterialApp(navigatorKey: ...) pour ouvrir l'ecran d'alarme
   static final GlobalKey<NavigatorState> navigatorKey =
       GlobalKey<NavigatorState>();
 
@@ -75,6 +79,8 @@ class NotificationService {
       debugPrint('Permission alarmes exactes: $e');
     }
 
+    //Channel de l'alarme: playSound:false (le son est joue par
+    //AlarmSoundPlayer avec le stream ALARM qui n'est pas coupe par le mode silencieux / vibreur)
     await android?.createNotificationChannel(
       AndroidNotificationChannel(
         _alarmChannelId,
@@ -104,6 +110,7 @@ class NotificationService {
 
     _initialized = true;
 
+    // App ouverte (dmarrage a froid) depuis l'alarme /un bouton
     if (!_lancementTraite) {
       _lancementTraite = true;
       try {
@@ -122,7 +129,8 @@ class NotificationService {
 
   static bool _lancementTraite = false;
   static bool _pageOuverte = false;
- 
+
+  //On programme toujours en UTC :l'instant est calcule par le telephone (DateTime locale -> instant exact) donc aucun decalage possible du a la base de fuseaux horaires de Dart 
   static Future<void> _setLocalTimeZone() async {
     tz.setLocalLocation(tz.UTC);
     try {
@@ -146,18 +154,18 @@ class NotificationService {
     } else if (r.actionId == kActionArreter) {
       await repondre(infos.tid, pris: false);
     } else if (infos.complet) {
-      // Appui sur la notification / ouverture plein écran -> écran d'alarme.
+      //Appui sur la notification / ouverture plein ecran -> écran d'alarme
       unawaited(_ouvrirEcranAlarme(infos, delai: demarrageFroid));
     }
   }
 
-  //Coupe l'alarme (son + notification) SANS perdre la reepetition de demain.
+  //Coupe l'alarme (son + notification) SANS perdre la repetition de demain
   static Future<void> arreterAlarme(AlarmeInfos infos) async {
     try {
       await AlarmSoundPlayer.stop();
     } catch (_) {}
     try {
-      // cancel(id) supprime aussi la repetition programmée -> on reprogramme.
+      //cancel(id) supprime aussi la repeetition programme-> on reprogramme
       await _notifications.cancel(infos.tid);
     } catch (e) {
       debugPrint('[MediTrack] cancel: $e');
@@ -171,8 +179,9 @@ class NotificationService {
     }
   }
 
-  //true = enregistre false = deja enregistre (ex. deja "manque" à +30 min).
+  //true = enregistre false = deja enregistre (ex; deja "manque" à +30 min)
   static Future<bool> repondre(int tid, {required bool pris}) async {
+    await AlarmSoundPlayer.marquerRepondue(tid);
     await arreterAlarme(AlarmeInfos.minimal(tid));
     if (pris) {
       try {
@@ -295,8 +304,7 @@ class NotificationService {
     if (!_sonSysteme) await AlarmSoundPlayer.play(siPasDejaEnCours: true);
   }
 
-  //[t] est une heure LOCALE du telephone. Retourne le mme instant (en UTC),
-  //aujourd'hui si l'heure n'est pas passée, sinon demain.
+  //[t] est une heure LOCALE du telephone. Retourne le meme instant (en UTC) aujourd'hui si l'heure n'est pas passée sinon demain
   static tz.TZDateTime _prochaine(DateTime t) {
     var cible = t;
     if (!cible.isAfter(DateTime.now())) {
@@ -376,7 +384,7 @@ class NotificationService {
         remarque: remarque);
     await _planifierAlarme(infos);
 
-    //Ancien mode seulement :sonnerie via AlarmManager (plus lente à demarrer).
+    //Ancien mode seulement: sonnerie via AlarmManager (plus lente à demarrer)
     if (!_sonSysteme) {
       await AlarmSoundPlayer.planifier(idTraitement: id_t, heure: heur_prise);
     }
@@ -404,6 +412,7 @@ class NotificationService {
     await _notifications.cancelAll();
   }
 }
+//Donnees portes par la notification d'alarme (payload)
 class AlarmeInfos {
   AlarmeInfos(this.tid, this.nom, this.dosage, this.nomTrait, this.heure,
       {this.remarque = ''})

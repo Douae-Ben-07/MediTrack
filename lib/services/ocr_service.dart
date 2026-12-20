@@ -6,12 +6,13 @@ import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart
 class OcrService {
   final _textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
 
-  // Médicaments courants (sans accents, en minuscules).
+  //medicaments courants (sans accents  en minuscules)
   static const List<String> _medicaments = [
     'paracetamol', 'doliprane', 'dafalgan', 'efferalgan', 'panadol',
     'ibuprofene', 'brufen', 'advil', 'nurofen', 'algifen',
     'aspirine', 'kardegic', 'aspegic',
-    'amoxicilline', 'augmentin', 'clamoxyl', 'amoxil', 'co-amoxiclav',
+    'amoxicilline', 'amoxicillin', 'augmentin', 'clamoxyl', 'amoxil',
+    'co-amoxiclav', 'ecoclav', 'clavamox', 'ciblor', 'amoxypen',
     'azithromycine', 'zithromax', 'azitro',
     'ciprofloxacine', 'ciprolon', 'ciflox',
     'metronidazole', 'flagyl',
@@ -34,10 +35,36 @@ class OcrService {
     'cortancyl', 'prednisone', 'solupred',
     'vitamine', 'vitamin', 'tardyferon', 'calcium',
     'magnesium', 'zinc', 'acide folique', 'speciafoldine',
+    'ibuprofen', 'omeprazol', 'azithromycin', 'ciprofloxacin', 'metformin',
   ];
+
+  static final Set<String> _connus = _medicaments.toSet();
+
+  //Mots frequent sur une boite qui ne sont PAS le nom du medicament
+  static const Set<String> _motsIgnores = {
+    'comprime', 'comprimes', 'pellicule', 'pellicules', 'boite', 'gelule',
+    'gelules', 'sachet', 'sachets', 'sirop', 'adulte', 'adultes', 'enfant',
+    'enfants', 'nourrisson', 'pharmacie', 'laboratoire', 'laboratoires',
+    'maroc', 'made', 'tablets', 'tablet', 'film', 'coated', 'antibiotique',
+    'antibiotic', 'usage', 'voie', 'orale', 'oral', 'dosage', 'notice',
+    'posologie', 'composition', 'ordonnance', 'conserver', 'contient',
+    'suspension', 'solution', 'injectable', 'poudre',
+    'sanofi', 'pfizer', 'novartis', 'bayer', 'merck', 'abbott', 'roche',
+    'teva', 'mylan', 'sandoz', 'zentiva', 'sothema', 'cooper', 'pharma',
+    'laprophan', 'marphar', 'galenica', 'biopharma', 'bottu', 'afric-phar',
+    'generique', 'generic', 'liste', 'tableau', 'prix', 'lot', 'exp',
+    'acid', 'acide', 'clavulanic', 'clavulanique', 'clavulanate',
+  };
 
   static final RegExp _dosage = RegExp(
     r'\b\d+(?:[.,]\d+)?\s*(?:mg|mcg|\u00b5g|µg|ml|ui|iu|g|gr)\b',
+    caseSensitive: false,
+  );
+
+  //Dosage compose: "1 g/125 mg", "500mg / 62,5 mg"..
+  static final RegExp _dosageCompose = RegExp(
+    r'\b\d+(?:[.,]\d+)?\s*(?:mg|mcg|\u00b5g|µg|ml|ui|iu|g|gr)\s*/\s*'
+    r'\d+(?:[.,]\d+)?\s*(?:mg|mcg|\u00b5g|µg|ml|ui|iu|g|gr)\b',
     caseSensitive: false,
   );
 
@@ -60,8 +87,11 @@ class OcrService {
 
       final sansAccent = _sansAccents(texte);
 
-      final nom = _chercherMedicament(sansAccent) ?? _nomAvantDosage(texte);
-      final dosage = _dosage.firstMatch(texte)?.group(0);
+      final nom = _nomParTaille(resultat) ??
+          _chercherMedicament(sansAccent) ??
+          _nomAvantDosage(texte);
+      final dosage = _dosageCompose.firstMatch(texte)?.group(0) ??
+          _dosage.firstMatch(texte)?.group(0);
       final frequence = _frequence.firstMatch(texte)?.group(0);
 
       if (nom == null && dosage == null && frequence == null) {
@@ -79,6 +109,41 @@ class OcrService {
       return null;
     }
   }
+
+  //Sur une boite le nom commercial est ecrit en GROS : on prend le mot le plus grand (hors mots courants)en preferant un nom connu s'il est presque aussi grand.
+  String? _nomParTaille(RecognizedText r) {
+    final cands = <MapEntry<String, double>>[];
+    for (final bloc in r.blocks) {
+      for (final ligne in bloc.lines) {
+        final t = ligne.text
+            .replaceAll(_dosage, ' ')
+            .replaceAll(RegExp(r'\d+(?:[.,]\d+)?'), ' ')
+            .replaceAll(RegExp(r'[^A-Za-z\u00c0-\u00ff\-\s]'), ' ')
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+        if (t.isEmpty || t.contains(' ')) continue;
+        if (t.length < 4 || t.length > 20) continue;
+        final n = _sansAccents(t).toLowerCase();
+        if (_motsIgnores.contains(n)) continue;
+        cands.add(MapEntry(t, ligne.boundingBox.height));
+      }
+    }
+    if (cands.isEmpty) return null;
+
+    cands.sort((a, b) => b.value.compareTo(a.value));
+    final plusGrand = cands.first.value;
+
+    for (final c in cands.take(5)) {
+      final n = _sansAccents(c.key).toLowerCase();
+      if (_connus.contains(n) && c.value >= plusGrand * 0.8) {
+        return _majuscule(c.key);
+      }
+    }
+    return _majuscule(cands.first.key);
+  }
+
+  String _majuscule(String s) =>
+      s[0].toUpperCase() + s.substring(1).toLowerCase();
 
   String? _chercherMedicament(String texteSansAccent) {
     final minuscule = texteSansAccent.toLowerCase();
