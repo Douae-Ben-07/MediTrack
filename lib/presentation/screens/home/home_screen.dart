@@ -675,13 +675,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             Icons.qr_code_scanner,
                             'home_qr_code'.tr(),
                             'home_scan_medicine'.tr(),
-
                             onTap: () async {
                               final navigator = Navigator.of(context);
                               final rawResult = await navigator.push(
-                                MaterialPageRoute(
-                                  builder: (_) => const ScannerCameraPage(),
-                                ),
+                                MaterialPageRoute(builder: (_) => const ScannerCameraPage()),
                               );
 
                               if (!mounted || rawResult is! Map) return;
